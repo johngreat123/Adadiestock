@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShopStock — how to use your shop app</title>
+<style>
+  :root { --ink: #1d1b16; --muted: #6f6a60; --cream: #f6f1e4; --sun: #f7e06b; --line: #e5dfd0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.55 -apple-system, "Segoe UI", Roboto, Inter, sans-serif; color: var(--ink); background: var(--cream); }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { padding: 8px 0 24px; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.02em; }
+  .lead { font-size: 19px; color: var(--muted); margin: 0; }
+  nav { background: #fff; border-radius: 24px; padding: 18px 22px; margin: 8px 0 28px; }
+  nav ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 32px; }
+  nav a { color: var(--ink); }
+  section { background: #fff; border-radius: 28px; padding: 24px; margin: 0 0 20px; break-inside: avoid; }
+  section h2 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  section h2 .n { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--sun); font-size: 18px; margin-right: 10px; vertical-align: 3px; }
+  .why { color: var(--muted); margin: 0 0 16px; }
+  .row { display: grid; grid-template-columns: 220px 1fr; gap: 24px; align-items: start; margin-top: 16px; }
+  .row + .row { border-top: 1px solid var(--line); padding-top: 18px; }
+  .row.two { grid-template-columns: 220px 220px 1fr; }
+  img { width: 100%; border-radius: 22px; border: 1px solid var(--line); display: block; }
+  ol.steps { margin: 0; padding-left: 22px; }
+  ol.steps li { margin: 0 0 8px; }
+  b.btn { display: inline-block; background: var(--ink); color: #fff; border-radius: 999px; padding: 0 10px; font-weight: 600; font-size: 15px; }
+  b.chip { display: inline-block; background: var(--cream); border-radius: 999px; padding: 0 10px; font-weight: 600; font-size: 15px; }
+  .tip { background: var(--cream); border-radius: 18px; padding: 12px 16px; margin-top: 14px; font-size: 16px; }
+  .tip::before { content: "💡 "; }
+  .warn { background: #fde7e2; border-radius: 18px; padding: 12px 16px; margin-top: 14px; font-size: 16px; }
+  .warn::before { content: "⚠️ "; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 16px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 14px; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .card { background: var(--ink); color: #fff; }
+  .card h2 .n { background: #f39a5b; }
+  .card .why { color: rgba(255,255,255,.65); }
+  .card li { margin-bottom: 6px; }
+  footer { color: var(--muted); font-size: 14px; text-align: center; margin-top: 28px; }
+  @media (max-width: 640px) {
+    .row, .row.two { grid-template-columns: 1fr; }
+    .row img { max-width: 260px; }
+    nav ol { columns: 1; }
+  }
+  @media print {
+    body { background: #fff; font-size: 12pt; }
+    main { padding: 0; max-width: none; }
+    section { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
+    .row { grid-template-columns: 150px 1fr; gap: 16px; }
+    .row.two { grid-template-columns: 150px 150px 1fr; }
+    nav { display: none; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Your shop app: how to use it</h1>
+    <p class="lead">Add your stock, sell, and see what is left and what you have made, all on your phone.
+      Each part below is one job. Follow the numbered steps; the picture shows what you will see.</p>
+  </header>
+
+  <nav aria-label="Contents">
+    <ol>
+      <li><a href="#signin">Signing in</a></li>
+      <li><a href="#install">Putting the app on your phone</a></li>
+      <li><a href="#home">The Home screen</a></li>
+      <li><a href="#product">Adding a new product</a></li>
+      <li><a href="#stock-in">When goods arrive: Add stock</a></li>
+      <li><a href="#sell">Making a sale</a></li>
+      <li><a href="#boxes">How box prices work</a></li>
+      <li><a href="#stock">Seeing your stock</a></li>
+      <li><a href="#reports">Reports, PDF and Excel</a></li>
+      <li><a href="#mistakes">Fixing mistakes</a></li>
+      <li><a href="#offline">No internet?</a></li>
+      <li><a href="#help">If something goes wrong</a></li>
+    </ol>
+  </nav>
+
+  <section id="signin">
+    <h2><span class="n">1</span>Signing in</h2>
+    <p class="why">Only you can sign in. Your password keeps your money and stock private.</p>
+    <div class="row">
+      <img src="img/01-login.jpg" alt="The sign-in screen with email and password boxes">
+      <ol class="steps">
+        <li>Open the app (or the website address your developer gave you).</li>
+        <li>Type your <b>email</b> and <b>password</b>, then tap <b class="btn">Sign in</b>.</li>
+        <li><b>The first time</b>, you get a temporary password from your developer. The app then asks you to
+          choose your own: at least 8 letters and numbers, with a capital letter. Write it somewhere safe.</li>
+      </ol>
+    </div>
+    <div class="tip">You stay signed in for about 12 hours. After that the app asks for your password again.</div>
+  </section>
+
+  <section id="install">
+    <h2><span class="n">2</span>Putting the app on your phone</h2>
+    <p class="why">Do this once. The app then opens from an icon, like any other app, and works without internet.</p>
+    <table>
+      <tr><th>Android (Chrome)</th><th>iPhone (Safari)</th></tr>
+      <tr>
+        <td>Open the shop address in Chrome → tap the <b>⋮</b> menu (top right) → <b>Install app</b> or <b>Add to Home screen</b> → <b>Install</b>.</td>
+        <td>Open the shop address in Safari → tap <b>Share</b> (square with arrow) → <b>Add to Home Screen</b> → <b>Add</b>.</td>
+      </tr>
+    </table>
+    <div class="tip">Look for the <b>ShopStock</b> icon on your home screen. Always open the app from that icon.</div>
+  </section>
+
+  <section id="home">
+    <h2><span class="n">3</span>The Home screen</h2>
+    <p class="why">A quick look at today: sales, stock that is running low, and products selling fast.</p>
+    <div class="row">
+      <img src="img/02-home.jpg" alt="Home screen with sales, stock status and high-demand cards">
+      <div>
+        <p>The bar at the bottom takes you everywhere:</p>
+        <table>
+          <tr><td><b>Home</b></td><td>Today's sales and stock warnings</td></tr>
+          <tr><td><b>Stock</b></td><td>Everything in your shop, what it is worth, what you sold. Also <b>Add stock</b>.</td></tr>
+          <tr><td><b>Items</b></td><td>Where you <b>sell</b></td></tr>
+          <tr><td><b>Sales</b></td><td>Every sale, with receipts and returns</td></tr>
+          <tr><td><b>More</b></td><td>Reports, products, categories, corrections, settings</td></tr>
+        </table>
+        <div class="tip">Tap the period chip (Today / Week / Month) on Home to change the dates.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="product">
+    <h2><span class="n">4</span>Adding a new product</h2>
+    <p class="why">Do this once for each new thing you sell. After that you only add stock and sell.</p>
+    <div class="row">
+      <img src="img/16-new-product.jpg" alt="New product form">
+      <ol class="steps">
+        <li>Go to <b>More → Products</b> and tap the yellow <b>+</b>.</li>
+        <li>Type the <b>name</b>, choose the <b>category</b>, and the <b>size</b> (e.g. 50 ml).</li>
+        <li><b>Pieces per box</b>: how many pieces are in one box or carton (put 1 if you never sell boxes).</li>
+        <li><b>Price per piece</b>, and if you sell full boxes cheaper, the <b>box price</b>. See <a href="#boxes">How box prices work</a>.</li>
+        <li><b>Buying price</b>: per piece or per box, whichever is easier. Only you see it; it is used for profit.</li>
+        <li>If you already have some on the shelf, fill in <b>Stock you have now</b> (boxes or pieces).</li>
+        <li>Photo is <b>optional</b>. You can add it later from the product page.</li>
+        <li>Tap <b class="btn">Save</b> and say <b>Yes</b> when asked to add the opening stock.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="stock-in">
+    <h2><span class="n">5</span>When goods arrive: Add stock</h2>
+    <p class="why">Count what arrived and put it into stock. Every sale then takes from it automatically.</p>
+    <div class="row two">
+      <img src="img/04-add-stock-pick.jpg" alt="Choosing a product to add to stock">
+      <img src="img/05-add-stock-lines.jpg" alt="Entering boxes received and damaged pieces">
+      <ol class="steps">
+        <li>Tap <b>Stock</b> at the bottom, then <b class="btn">Add stock</b>.</li>
+        <li>Tap <b>Add product</b> and choose what arrived. Repeat for each product.</li>
+        <li>Choose <b class="chip">Boxes</b> or <b class="chip">Pieces</b> and enter how many arrived.
+          The app shows the total pieces, e.g. <i>1 box = 48 pieces</i>.</li>
+        <li>If some are broken or spoilt, enter them under <b>Damaged</b>. They do not go into stock.</li>
+        <li>Tap <b class="btn">Add to stock</b>.</li>
+      </ol>
+    </div>
+    <div class="row">
+      <img src="img/06-add-stock-confirm.jpg" alt="Add to stock? confirmation">
+      <div>
+        <p>The app asks <b>“Add to stock?”</b> and shows a summary. Check it, then tap <b class="btn">Yes, add to stock</b>.
+          Tap <b>No, go back</b> to change something.</p>
+        <div class="warn">Once added, stock cannot be edited. If you made a mistake, fix it with a
+          <a href="#mistakes">stock adjustment</a>.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sell">
+    <h2><span class="n">6</span>Making a sale</h2>
+    <p class="why">Only products you have in stock appear. You cannot sell what is not on the shelf.</p>
+    <div class="row two">
+      <img src="img/07-items.jpg" alt="Items screen with products in stock">
+      <img src="img/08-items-ticked.jpg" alt="Two products ticked and the Create Sale bar">
+      <ol class="steps">
+        <li>Tap <b>Items</b> at the bottom.</li>
+        <li><b>Tap each product</b> the customer is buying. A tick appears. Tap again to untick.
+          Use the search box or the category chips to find things fast.</li>
+        <li>Tap the black <b class="btn">Create Sale →</b> bar.</li>
+      </ol>
+    </div>
+    <div class="row two">
+      <img src="img/09-cart.jpg" alt="New sale sheet with quantities">
+      <img src="img/10-boxes-pieces.jpg" alt="How many sold? Boxes and pieces">
+      <ol class="steps" start="4">
+        <li>Set <b>how many</b> of each: use <b>−</b> / <b>+</b>, or type the number. This is in <b>pieces</b>.</li>
+        <li>Selling boxes? Tap <b>Enter boxes &amp; pieces</b>. Put the boxes on the left and loose pieces on the right.
+          The yellow box shows the price and what will be left.</li>
+        <li>Customer changed their mind? Tap <b>Remove</b> on that product.</li>
+        <li>Choose how they paid: <b class="chip">Cash</b>, <b class="chip">MoMo</b> or <b class="chip">Card</b>
+          (for MoMo you can type the reference).</li>
+        <li>Tap <b class="btn">Complete Sale</b>.</li>
+      </ol>
+    </div>
+    <div class="row two">
+      <img src="img/11-confirm-sale.jpg" alt="Create this sale? confirmation">
+      <img src="img/12-receipt.jpg" alt="Sale complete receipt">
+      <ol class="steps" start="9">
+        <li>The app asks <b>“Create this sale?”</b>. Check the list and total, then tap <b class="btn">Yes, create sale</b>.</li>
+        <li>The receipt appears. Tap <b>WhatsApp</b> or <b>SMS</b> to send it to the customer, or <b>Print</b>.</li>
+        <li>Tap <b class="btn">New sale</b> for the next customer.</li>
+      </ol>
+    </div>
+    <div class="tip">The stock goes down by itself. You never subtract sales by hand.</div>
+  </section>
+
+  <section id="boxes">
+    <h2><span class="n">7</span>How box prices work</h2>
+    <p class="why">Example: deodorant, 10 pieces in a box, <b>GHS 5</b> a piece, <b>GHS 45</b> a full box. You have 6 boxes (60 pieces).</p>
+    <table>
+      <tr><th>You sell</th><th>The app charges</th><th class="n">Price</th><th class="n">Left</th></tr>
+      <tr><td>1 box</td><td>1 × box price</td><td class="n">GHS 45</td><td class="n">5 boxes</td></tr>
+      <tr><td>15 pieces (= 1 box + 5)</td><td>1 box × 45 + 5 pieces × 5</td><td class="n">GHS 70</td><td class="n">4 boxes + 5 pcs</td></tr>
+      <tr><td>7 pieces</td><td>7 × piece price</td><td class="n">GHS 35</td><td class="n">5 boxes + 3 pcs</td></tr>
+    </table>
+    <div class="tip">If a product has <b>no box price</b>, a box simply costs pieces × piece price (10 × 5 = GHS 50).
+      Whole boxes always get the box price, and loose pieces always get the piece price. The app works it out for you.</div>
+  </section>
+
+  <section id="stock">
+    <h2><span class="n">8</span>Seeing your stock</h2>
+    <p class="why">See everything in your shop, what it is worth, and what has been sold.</p>
+    <div class="row">
+      <img src="img/03-stock.jpg" alt="Stock screen with totals and products">
+      <div>
+        <ol class="steps">
+          <li>Tap <b>Stock</b> at the bottom.</li>
+          <li>The top card shows the <b>value of all your stock</b> and <b>how much you have sold</b>.</li>
+          <li>Each product shows <b>In stock</b> (boxes + pieces and its value) and <b>Sold</b> (boxes + pieces and the money received),
+            with the piece price and box price.</li>
+          <li>Search or tap a category to see only some products. The totals at the bottom then add up just those.</li>
+          <li>Tap <b>CSV</b> to download it for <b>Excel</b>. The last row, <b>TOTAL</b>, adds up every number column.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="reports">
+    <h2><span class="n">9</span>Reports, PDF and Excel</h2>
+    <p class="why">How the business is doing: sales per day, best sellers, profit and stock value.</p>
+    <div class="row two">
+      <img src="img/14-reports.jpg" alt="Sales report with totals and charts">
+      <img src="img/15-reports-stock.jpg" alt="Stock report with PDF and CSV buttons">
+      <ol class="steps">
+        <li>Go to <b>More → Reports &amp; charts</b>.</li>
+        <li><b class="chip">Sales</b>: choose 7 days, 30 days, this month or last month. You see net sales, profit, items sold,
+          a chart per day, best sellers and payment methods.</li>
+        <li><b class="chip">Stock</b>: stock value at selling and buying price, and what needs restocking.</li>
+        <li>Tap <b class="btn">PDF</b> for a neat report to print or send on WhatsApp. Tap <b>CSV</b> for Excel.</li>
+        <li>Under each chart, <b>Table</b> shows the same numbers as a list.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="mistakes">
+    <h2><span class="n">10</span>Fixing mistakes</h2>
+    <p class="why">Nothing is deleted. Every fix is recorded with a reason, so your numbers can always be trusted.</p>
+    <div class="row">
+      <img src="img/17-adjust.jpg" alt="Adjust stock sheet with types and reason">
+      <div>
+        <p><b>A customer brings something back</b><br>
+          <b>Sales</b> → tap the sale → <b>Return items</b> → choose how many and a reason. Choose <i>Back on the shelf</i>
+          (goes back into stock) or <i>Damaged</i> (does not). The app shows how much to refund.</p>
+        <p><b>Broken, expired, found extra, or the shelf count is different</b><br>
+          <b>More → Stock adjustments</b> → yellow <b>+</b> → choose the product and <b class="chip">Damaged</b>,
+          <b class="chip">Found</b>, <b class="chip">Count fix</b> or <b class="chip">Other</b> → how many → a reason → <b class="btn">Save adjustment</b>.</p>
+        <p><b>Counting the whole shop</b><br>
+          <b>More → Stock count</b>: type what you counted for each product. The app only corrects the ones that are different.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="offline">
+    <h2><span class="n">11</span>No internet?</h2>
+    <p class="why">You can keep selling. The app saves the sale on your phone and sends it when the internet comes back.</p>
+    <div class="row">
+      <img src="img/18-sync.jpg" alt="Sync and conflicts screen">
+      <div>
+        <ol class="steps">
+          <li>The badge at the top of <b>Items</b> shows <b class="chip">Online</b> or <b class="chip">Offline</b>.</li>
+          <li>Offline, sell as normal. The receipt says <i>waiting to sync</i>; its receipt number comes when it is sent.</li>
+          <li>When the internet is back, the sales are sent by themselves.</li>
+          <li>If a sale could not be sent (for example the item ran out), it waits in <b>More → Sync &amp; conflicts</b>.
+            Open it to change the quantity and try again, or cancel it. Nothing is lost.</li>
+        </ol>
+        <div class="tip">Open the app with internet at least once a day so the product list and prices on your phone stay fresh.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="help">
+    <h2><span class="n">12</span>If something goes wrong</h2>
+    <table>
+      <tr><th>Problem</th><th>What to do</th></tr>
+      <tr><td>Forgot your password</td><td>Call your developer. They give you a temporary password; you choose a new one when you sign in.</td></tr>
+      <tr><td>“Account locked”</td><td>After 5 wrong passwords the app waits 15 minutes. Wait, or ask your developer to unlock it.</td></tr>
+      <tr><td>A product is not in Items</td><td>It has no stock. Add stock first (part 5).</td></tr>
+      <tr><td>“Not enough stock”</td><td>Someone sold it already or the count is wrong. Check the Stock screen; fix with an adjustment.</td></tr>
+      <tr><td>Wrong price on a product</td><td>More → Products → the product → Edit. Old sales keep the price they were sold at.</td></tr>
+      <tr><td>Phone lost or stolen</td><td>Call your developer straight away to sign it out and change your password.</td></tr>
+      <tr><td>Change the shop name on receipts</td><td>More → Settings.</td></tr>
+    </table>
+    <div class="tip">Your data is backed up every night, encrypted, and a copy is kept away from the server.</div>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">★</span>Your day in four steps</h2>
+    <p class="why">Keep this part near the counter.</p>
+    <ol>
+      <li><b>Goods arrive</b> → Stock → Add stock → count boxes / pieces → Yes, add to stock.</li>
+      <li><b>Customer buys</b> → Items → tick products → Create Sale → quantities → Complete Sale → Yes, create sale.</li>
+      <li><b>End of day</b> → Home: today's sales. Stock: what is left and its value.</li>
+      <li><b>End of month</b> → More → Reports → This month → PDF.</li>
+    </ol>
+  </section>
+
+  <footer>ShopStock · training guide · pictures use demo products and prices</footer>
+</main>
+</body>
+</html>

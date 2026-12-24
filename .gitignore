@@ -1,0 +1,24 @@
+# --- Secrets: never commit ---
+deploy/hosting.env
+*.env
+.env
+.env.*
+!.env.example
+!.env.production.example
+backend/storage/app/backups/
+*.sqlite
+
+# --- Build output (the zips contain the live .env) ---
+deploy/*.zip
+deploy/out/
+frontend/dist/
+
+# --- Dependencies ---
+backend/vendor/
+node_modules/
+
+# --- Local clutter ---
+.DS_Store
+*.log
+.idea/
+.vscode/
