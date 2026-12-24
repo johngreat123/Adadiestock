@@ -1,0 +1,55 @@
+/*
+ * ShopStock design tokens — taken from the reference screens (image/in.jpg)
+ * and section 6.1 of the brief. Use these names, never raw hex values.
+ */
+@theme {
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
+
+  --color-cream: #f6f2e9;        /* page background */
+  --color-cream-deep: #ede7da;   /* inset fields, unselected cards */
+  --color-sun: #f9e26b;          /* primary yellow: Sales card, active tab, selected card */
+  --color-sun-deep: #f2d43f;
+  --color-tangerine: #f59a5b;    /* accent orange: Stock Status card, In transit pill */
+  --color-tangerine-deep: #e9803a;
+  --color-ink: #1c1c1c;          /* main text, chart bars, dots */
+  --color-card: #ffffff;         /* card surface (bg-card) */
+  --color-inverse: #1c1c1c;      /* dark panels and primary buttons (bg-inverse) */
+  --color-ink-soft: #3a3a3a;
+  --color-muted: #6f6a60;        /* secondary text on cream */
+  --color-line: #e4ddce;         /* hairlines on cream */
+  --color-leaf: #dff0c8;         /* success pill background */
+  --color-leaf-ink: #3f6b1f;     /* success pill text */
+  --color-danger: #d94b3b;
+  --color-danger-soft: #fbe1dc;
+  --color-warn-ink: #8a5300;     /* warning text */
+
+  --radius-card: 24px;
+  --radius-field: 18px;
+
+  --shadow-soft: 0 1px 2px rgb(28 28 28 / 0.04), 0 8px 24px rgb(28 28 28 / 0.06);
+}
+
+/* Light only: phones must not darken the app by themselves. */
+:root {
+  color-scheme: only light;
+}
+
+/*
+ * Look & layout (set by the developer, see lib/layout.ts).
+ * Card corners, card style, font and text size for the whole app.
+ */
+:root[data-corners='soft'] { --radius-card: 16px; --radius-field: 14px; }
+:root[data-corners='square'] { --radius-card: 8px; --radius-field: 8px; }
+
+:root[data-card='outline'] { --shadow-soft: 0 0 0 1px var(--color-line); }
+:root[data-card='flat'] { --shadow-soft: none; }
+
+:root[data-font='system'] { --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; }
+:root[data-font='rounded'] { --font-sans: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Quicksand', system-ui, sans-serif; }
+:root[data-font='serif'] { --font-sans: ui-serif, 'New York', Georgia, 'Times New Roman', serif; }
+
+/* Text size scales the whole app evenly (icons, buttons and spacing too). */
+:root[data-text='small'] #root { zoom: 0.92; }
+:root[data-text='large'] #root { zoom: 1.08; }
+:root[data-text='xlarge'] #root { zoom: 1.16; }
+
