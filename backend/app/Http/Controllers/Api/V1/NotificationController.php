@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\AppNotification;
+use App\Models\Device;
+use App\Support\ApiResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * The bell: latest notifications, mark as read, and a live stream
+ * (server-sent events) so new ones appear on the phone straight away.
+ */
+class NotificationController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $device = Device::fromRequest($request)?->id;
+        $items = $this->mine($user->id, $device)->orderByDesc('id')->limit(50)->get();
+
+        return ApiResponse::ok(
+            $items->map(fn (AppNotification $n) => $n->toPayload())->all(),
+            meta: ['unread' => $this->unread($user->id, $device)],
+        );
+    }
+
+    public function read(Request $request): JsonResponse
+    {
+        $data = $request->validate(['ids' => ['nullable', 'array', 'max:200'], 'ids.*' => ['integer']]);
+        $this->mine($request->user()->id, Device::fromRequest($request)?->id)->whereNull('read_at')
+            ->when(! empty($data['ids']), fn ($q) => $q->whereIn('id', $data['ids']))
+            ->update(['read_at' => now()]);
+
+        return ApiResponse::ok(['unread' => $this->unread($request->user()->id, Device::fromRequest($request)?->id)]);
+    }
+
+    /**
+     * Server-sent events. Each connection stays open for a short while
+     * (shared hosting has few PHP workers), then the phone reconnects and
+     * carries on from the last id it saw, so nothing is missed.
+     */
+    public function stream(Request $request): StreamedResponse
+    {
+        $userId = (int) $request->user()->id;
+        $device = Device::fromRequest($request)?->id;
+        $after = (int) ($request->header('Last-Event-ID') ?: $request->query('after', 0));
+        $seconds = $request->boolean('once') ? 0 : (int) config('shopstock.notifications.stream_seconds', 25);
+
+        return response()->stream(function () use ($userId, $device, $after, $seconds) {
+            @set_time_limit($seconds + 20);
+            // Send each event at once instead of holding it in PHP's buffer.
+            if (! app()->runningUnitTests()) {
+                while (ob_get_level() > 0) {
+                    @ob_end_flush();
+                }
+            }
+            echo "retry: 3000\n\n";
+            $deadline = microtime(true) + $seconds;
+            do {
+                $rows = $this->mine($userId, $device)->where('id', '>', $after)->orderBy('id')->limit(50)->get();
+                foreach ($rows as $n) {
+                    echo "id: {$n->id}\nevent: notification\ndata: ".json_encode($n->toPayload(), JSON_UNESCAPED_SLASHES)."\n\n";
+                    $after = $n->id;
+                }
+                echo $rows->isNotEmpty() ? "event: unread\ndata: {$this->unread($userId, $device)}\n\n" : ": ping\n\n";
+                @flush();
+                if (connection_aborted() || microtime(true) >= $deadline) {
+                    break;
+                }
+                sleep(3);
+            } while (true);
+        }, 200, [
+            'Content-Type' => 'text/event-stream; charset=utf-8',
+            'Cache-Control' => 'no-cache, no-transform',
+            'X-Accel-Buffering' => 'no',            // nginx: do not hold it back
+            'X-LiteSpeed-Cache-Control' => 'no-cache', // LiteSpeed (cPanel)
+        ]);
+    }
+
+    private function unread(int $userId, ?int $device = null): int
+    {
+        return $this->mine($userId, $device)->whereNull('read_at')->count();
+    }
+
+    /**
+     * This person's notifications; a message sent to one device shows only there.
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<AppNotification>
+     */
+    private function mine(int $userId, ?int $device): \Illuminate\Database\Eloquent\Builder
+    {
+        return AppNotification::query()->where('user_id', $userId)
+            ->where(fn ($q) => $device === null ? $q->whereNull('device_id') : $q->whereNull('device_id')->orWhere('device_id', $device));
+    }
+}
