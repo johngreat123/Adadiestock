@@ -175,3 +175,8 @@ html[data-chrome='hidden'] .float-above-nav { transform: translateY(72px); }
 @media (prefers-reduced-motion: reduce) {
   .chrome-bottom, .chrome-top, .float-above-nav { transition: none; }
 }
+
+/* Sales card bars grow up from the baseline, one after another. */
+@keyframes bar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.bar-grow { transform-origin: bottom; animation: bar-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .bar-grow { animation: none; } }

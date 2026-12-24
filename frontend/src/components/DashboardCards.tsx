@@ -34,8 +34,9 @@ function useCountUp(target: number, ms = 900): number {
 const whole = (n: number) => Math.round(n).toLocaleString('en-GB')
 
 /**
- * Sales: today's takings counting up, change against yesterday, a smooth
- * 7-day trend (tap a day to read it) and three small figure tiles.
+ * Sales, kept short: today's takings counting up and the change against
+ * yesterday on the left; the last 7 days as bars on the right (they grow in
+ * one after another; tap a bar to read that day); one line of month figures.
  */
 export function SalesCard({ sales, periodLabel }: { sales: Dashboard['sales']; periodLabel: string }) {
   const days = sales.last_7_days
@@ -46,25 +47,14 @@ export function SalesCard({ sales, periodLabel }: { sales: Dashboard['sales']; p
   const change = yesterday > 0 ? Math.round(((today - yesterday) / yesterday) * 100) : null
   const shown = picked === null ? today : values[picked] ?? 0
   const counted = useCountUp(shown)
-
-  // Smooth line through the 7 days (Catmull-Rom → Bézier).
-  const W = 300, H = 92, pad = 8
   const max = Math.max(1, ...values)
-  const pts = values.map((v, k) => [pad + (k * (W - pad * 2)) / Math.max(1, values.length - 1), H - pad - (v / max) * (H - pad * 2)] as const)
-  const line = pts.reduce((acc, [x, y], k) => {
-    if (k === 0) return `M${x},${y}`
-    const [x0, y0] = pts[k - 2] ?? pts[k - 1]!
-    const [x1, y1] = pts[k - 1]!
-    const [x3, y3] = pts[k + 1] ?? [x, y]
-    return `${acc} C${x1 + (x - x0) / 6},${y1 + (y - y0) / 6} ${x - (x3 - x1) / 6},${y - (y3 - y1) / 6} ${x},${y}`
-  }, '')
-  const area = pts.length ? `${line} L${pts[pts.length - 1]![0]},${H} L${pts[0]![0]},${H} Z` : ''
   const active = picked ?? values.length - 1
-  const dot = pts[active]
+  const best = values.indexOf(Math.max(...values))
+  const weekTotal = values.reduce((a, b) => a + b, 0)
 
   return (
-    <section className="relative overflow-hidden rounded-(--radius-card) bg-sun bg-[radial-gradient(120%_80%_at_100%_0%,rgb(255_255_255/0.55),transparent_60%)] p-5" aria-label="Sales">
-      <span aria-hidden className="pointer-events-none absolute -right-10 -top-12 size-40 rounded-full bg-sun-deep/60 blur-2xl" />
+    <section className="relative overflow-hidden rounded-(--radius-card) bg-sun bg-[radial-gradient(120%_90%_at_0%_0%,rgb(255_255_255/0.6),transparent_55%)] p-4" aria-label="Sales">
+      <span aria-hidden className="animate-blob-slow pointer-events-none absolute -right-8 -top-10 size-36 rounded-full bg-sun-deep/70 blur-2xl" />
 
       <div className="relative flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -73,69 +63,75 @@ export function SalesCard({ sales, periodLabel }: { sales: Dashboard['sales']; p
             <span className="relative inline-flex size-2.5 rounded-full bg-ink" />
           </span>
           <h2 className="text-[15px] font-semibold">Sales</h2>
+          <span className="text-[12px] text-ink/55">· last 7 days GHS {compact(String(weekTotal))}</span>
         </div>
-        <Link to="/sales" aria-label="Open sales" className="tap grid size-10 place-items-center rounded-full bg-card/55 backdrop-blur transition active:scale-95">
-          <ArrowUpRight className="size-[18px]" />
+        <Link to="/sales" aria-label="Open sales" className="tap grid size-9 place-items-center rounded-full bg-card/60 backdrop-blur transition active:scale-95">
+          <ArrowUpRight className="size-[17px]" />
         </Link>
       </div>
 
-      <div className="relative mt-2 flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[12.5px] font-medium text-ink-soft">{picked === null ? 'Today' : days[picked]!.label + ' · ' + shortDate(days[picked]!.date)}</p>
-          <p className="truncate text-[34px] font-semibold leading-none tracking-tight tabular-nums" aria-live="polite">
-            <span className="mr-1 align-top text-[15px] font-medium leading-[1.9]">GHS</span>{whole(counted)}
+      <div className="relative mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-end gap-3">
+        {/* Today (or the tapped day) */}
+        <div className="min-w-0 pb-5">
+          <p className="truncate text-[12px] font-medium text-ink-soft">{picked === null ? 'Today' : `${days[picked]!.label} · ${shortDate(days[picked]!.date)}`}</p>
+          <p className="truncate text-[30px] font-semibold leading-[1.05] tracking-tight tabular-nums" aria-live="polite">
+            <span className="mr-0.5 align-top text-[13px] font-medium leading-[2]">GHS</span>{whole(counted)}
           </p>
+          {picked === null && change !== null && today > 0 ? (
+            <span className={`animate-pop mt-1.5 inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${change >= 0 ? 'bg-ink text-sun' : 'bg-card/75 text-danger'}`} title="Compared with yesterday">
+              {change >= 0 ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}{change >= 0 ? '+' : ''}{change}% <span className="font-medium opacity-70">vs yesterday</span>
+            </span>
+          ) : (
+            <span className="mt-1.5 inline-block text-[11.5px] text-ink/55">{picked === null ? 'No sales yesterday' : 'Tap again for today'}</span>
+          )}
         </div>
-        {picked === null && change !== null && today > 0 && (
-          <span className={`mb-1 flex shrink-0 items-center gap-0.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold ${change >= 0 ? 'bg-ink text-sun' : 'bg-card/70 text-danger'}`}
-            title="Compared with yesterday">
-            {change >= 0 ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}{change >= 0 ? '+' : ''}{change}%
-          </span>
-        )}
+
+        {/* 7 days as bars */}
+        <div data-tour-look role="img" aria-label={`Last 7 days: ${days.map((d) => `${d.label} ${money(d.total)}`).join(', ')}`}>
+          <div className="flex h-[80px] items-end gap-[5px]">
+            {days.map((d, k) => {
+              const v = values[k]!
+              const h = v > 0 ? Math.max(8, (v / max) * 100) : 4
+              const on = active === k
+              return (
+                <button key={d.date} type="button" onClick={() => setPicked(picked === k ? null : k)} aria-pressed={on}
+                  aria-label={`${d.label}: ${money(d.total)}`}
+                  className="group relative flex h-full min-w-0 flex-1 items-end">
+                  {on && v > 0 && (
+                    <span className="animate-pop absolute inset-x-[-8px] z-10 text-center text-[9.5px] font-semibold tabular-nums"
+                      style={{ bottom: `calc(${h}% + 3px)` }}>{compact(d.total)}</span>
+                  )}
+                  <span
+                    className={`bar-grow block w-full rounded-t-[6px] rounded-b-[3px] transition-colors duration-300 ${on ? 'bg-ink' : k === best ? 'bg-ink/40' : 'bg-ink/20'}`}
+                    style={{ height: `${h}%`, animationDelay: `${k * 70}ms` }}
+                  />
+                </button>
+              )
+            })}
+          </div>
+          <div className="mt-1 flex gap-[5px]">
+            {days.map((d, k) => (
+              <span key={d.date} className={`flex-1 text-center text-[10.5px] font-medium ${active === k ? 'text-ink' : 'text-ink/45'}`}>{d.label.charAt(0)}</span>
+            ))}
+          </div>
+        </div>
       </div>
 
-      {/* 7-day trend */}
-      <div className="relative mt-3" role="img" aria-label={`Last 7 days: ${days.map((d) => `${d.label} ${money(d.total)}`).join(', ')}`}>
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-[92px] w-full overflow-visible" preserveAspectRatio="none" aria-hidden>
-          <defs>
-            <linearGradient id="sales-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1C1C1C" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#1C1C1C" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={area} fill="url(#sales-fill)" className="animate-fade" />
-          <path d={line} fill="none" stroke="#1C1C1C" strokeWidth="2.5" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="animate-draw" pathLength={1} />
-          {dot && <line x1={dot[0]} x2={dot[0]} y1={dot[1]} y2={H} stroke="#1C1C1C" strokeOpacity="0.25" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
-        </svg>
-        {dot && (
-          <span className="pointer-events-none absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-sun bg-ink shadow transition-all duration-300"
-            style={{ left: `${(dot[0] / W) * 100}%`, top: `${(dot[1] / H) * 100}%` }} aria-hidden />
-        )}
-        <div className="mt-1 grid" style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}>
-          {days.map((d, k) => (
-            <button key={d.date} type="button" onClick={() => setPicked(picked === k ? null : k)} aria-pressed={active === k}
-              aria-label={`${d.label}: ${money(d.total)}`}
-              className={`tap -my-2 text-center text-[11px] font-medium transition ${active === k ? 'text-ink' : 'text-ink/45'}`}>
-              {d.label.charAt(0)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <dl className="relative mt-3 grid grid-cols-3 gap-2">
-        <Tile label="Sales today" value={String(sales.today_count)} />
-        <Tile label={periodLabel} value={`GHS ${compact(sales.period_total)}`} />
-        <Tile label="Items sold" value={whole(sales.period_units)} note={sales.period_returned > 0 ? `${sales.period_returned} returned` : undefined} />
+      {/* One line of month figures */}
+      <dl className="relative mt-3 flex items-stretch divide-x divide-ink/10 rounded-[16px] bg-card/50 py-2 ring-1 ring-white/60 backdrop-blur-sm">
+        <Figure label="Sales today" value={String(sales.today_count)} />
+        <Figure label={periodLabel} value={`GHS ${compact(sales.period_total)}`} />
+        <Figure label={sales.period_returned > 0 ? `${sales.period_returned} returned` : 'Items sold'} value={whole(sales.period_units)} />
       </dl>
     </section>
   )
 }
 
-function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 rounded-[18px] bg-card/45 px-3 py-2.5 ring-1 ring-white/60 backdrop-blur-sm">
-      <dd className="truncate text-[17px] font-semibold leading-tight tabular-nums">{value}</dd>
-      <dt className="truncate text-[11.5px] text-ink-soft">{note ?? label}</dt>
+    <div className="min-w-0 flex-1 px-3 text-center">
+      <dd className="truncate text-[15px] font-semibold leading-tight tabular-nums">{value}</dd>
+      <dt className="truncate text-[11px] text-ink-soft">{label}</dt>
     </div>
   )
 }

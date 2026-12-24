@@ -12,11 +12,13 @@ const ACTION_LINK = /\/(new|edit|import)(\/|$|\?)|\/(stock-count|support|setting
  * tabs and open screens, but every button, form and action asks them to sign
  * in or create an account first. Nothing is sent to the server.
  */
+// [data-tour-look] marks things that only show figures (e.g. tapping a chart
+// bar to read a day), which guests may use.
 export function TourMode({ children }: { children: ReactNode }) {
   const ask = useTour((s) => s.ask)
 
   useEffect(() => {
-    const allowed = (el: Element) => !!el.closest('[data-tour-allow], nav[aria-label="Main"]')
+    const allowed = (el: Element) => !!el.closest('[data-tour-allow], [data-tour-look], nav[aria-label="Main"]')
 
     const onClick = (e: MouseEvent) => {
       const el = (e.target as Element | null)?.closest('a, button, input, select, textarea, label, summary, [role=button], [role=checkbox], [role=switch], [role=tab]')
