@@ -55,6 +55,31 @@ export function platform(): 'ios' | 'android' | 'other' {
   return 'other'
 }
 
+export type Browser = 'safari' | 'chrome' | 'edge' | 'firefox' | 'samsung' | 'other'
+
+/** Which browser this is — each one hides "Add to Home Screen" in a different place. */
+export function browser(): Browser {
+  const ua = navigator.userAgent
+  if (/SamsungBrowser/.test(ua)) return 'samsung'
+  if (/EdgiOS|EdgA|Edg\//.test(ua)) return 'edge'
+  if (/FxiOS|Firefox\//.test(ua)) return 'firefox'
+  if (/CriOS|Chrome\//.test(ua)) return 'chrome'
+  if (/Safari\//.test(ua) && platform() === 'ios') return 'safari'
+  return 'other'
+}
+
+/** Short name of this device for the pop-up, e.g. "iPhone · Safari". */
+export function deviceLabel(): string {
+  const ua = navigator.userAgent
+  const os = platform()
+  const device = os === 'ios' ? (/iPad|Macintosh/.test(ua) ? 'iPad' : 'iPhone') : os === 'android' ? (/Mobile/.test(ua) ? 'Android phone' : 'Android tablet') : 'This device'
+  const names: Record<Browser, string> = { safari: 'Safari', chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox', samsung: 'Samsung Internet', other: 'browser' }
+  return `${device} · ${names[browser()]}`
+}
+
+/** Installed earlier from this browser (the app icon is already on this phone). */
+export const installedBefore = () => localStorage.getItem('shopstock-installed') === '1'
+
 const SNOOZE_KEY = 'shopstock-install-snooze'
 export const snoozeInstall = (days = 1) => localStorage.setItem(SNOOZE_KEY, String(Date.now() + days * 86_400_000))
 export const installSnoozed = () => Number(localStorage.getItem(SNOOZE_KEY) ?? 0) > Date.now()
