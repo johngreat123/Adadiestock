@@ -209,6 +209,12 @@ appears on the home screen. Computers see a "use your phone or tablet" page.
 - Light mode only (dark mode was removed). Phones set to dark mode still show the app light.
 - ShopStock opens only on real phones and tablets: computers and computer
   browsers in phone/simulator mode see a notice instead.
+  This cannot be switched off on the live site. To test in a phone simulator
+  (for example a Chrome mobile-view extension), use the app on the Mac
+  (`http://localhost:5173` with `npm run dev`) before uploading.
+- **Guest tour**: people who are not signed in see the real app with sample
+  figures and can move between the tabs. Any button, box or action asks them
+  to sign in or create an account first; nothing is saved.
 - **More → Share app**: QR code, copy link, WhatsApp, SMS, printable QR poster.
 - **User guide** with screenshots: More → User guide, or `https://plug.chrismekrightsfoundation.com/guide/`.
 - Add stock: Boxes × Pieces in each box + Loose pieces (e.g. 5 × 12 = 60).

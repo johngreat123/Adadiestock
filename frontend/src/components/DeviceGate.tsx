@@ -15,9 +15,8 @@ import { Logo } from './Logo'
  *     a much bigger computer window.
  *  4. A phone browser name (Android / iPhone) is not running on a computer
  *     system (Windows / Mac / Linux desktop).
- * In development (`npm run dev`) the gate is off so the app can be built and
- * tested on a computer; turn it on there with
- * localStorage.setItem('shopstock-device-gate', 'on').
+ * On the developer's Mac (localhost / home Wi-Fi) the gate is off so the app
+ * can be tested in a mobile simulator; on the live site it is always on.
  */
 export function isDesktop(): boolean {
   if (typeof window === 'undefined') return false
@@ -69,8 +68,26 @@ export function simulatorReason(): string | null {
   return null
 }
 
+const GATE_KEY = 'shopstock-device-gate'
+
+/**
+ * Running on the developer's own Mac (localhost or the home Wi-Fi), not the
+ * live website. Only here may a computer or a phone simulator open the app.
+ */
+function onThisMac(): boolean {
+  const h = window.location.hostname
+  return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h.endsWith('.local')
+    || /^(10|192\.168)\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+}
+
+/**
+ * The live site: real phones and tablets only, always (no switch can turn
+ * this off). On this Mac the check is off so a mobile simulator can be used;
+ * localStorage 'shopstock-device-gate' = 'on' turns it on there for testing.
+ */
 function gateActive(): boolean {
-  return import.meta.env.PROD || localStorage.getItem('shopstock-device-gate') === 'on'
+  if (!onThisMac()) return true
+  try { return localStorage.getItem(GATE_KEY) === 'on' } catch { return false }
 }
 
 function blockedReason(): 'computer' | 'simulator' | null {
