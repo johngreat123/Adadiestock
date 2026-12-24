@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#F6F2E9" />
+<meta name="color-scheme" content="only light" />
+<title>ShopStock — User guide</title>
+<link rel="icon" href="/icons/icon-192.png" />
+<style>
+  :root {
+    --cream: #f6f2e9; --cream-deep: #ede7da; --sun: #f9e26b; --sun-deep: #f2d43f;
+    --tangerine: #f59a5b; --ink: #1c1c1c; --ink-soft: #3a3a3a; --muted: #6f6a60;
+    --line: #e4ddce; --leaf: #dff0c8; --leaf-ink: #3f6b1f; --danger: #d94b3b; --danger-soft: #fbe1dc;
+    --sky: #dcebfa; --sky-ink: #1f4e79; --radius: 24px;
+    color-scheme: only light;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--cream); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  a { color: inherit; }
+  img { max-width: 100%; display: block; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+  /* Top bar */
+  .bar { position: sticky; top: 0; z-index: 10; background: rgb(246 242 233 / .92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  .bar .wrap { display: flex; align-items: center; gap: 12px; height: 60px; }
+  .bar img { width: 34px; height: 34px; border-radius: 10px; }
+  .bar b { font-size: 17px; }
+  .bar .open { margin-left: auto; background: var(--ink); color: #fff; text-decoration: none; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+
+  /* Hero */
+  .hero { padding: 40px 0 24px; }
+  .hero .card { position: relative; overflow: hidden; border-radius: 34px; padding: 32px 26px; background: radial-gradient(120% 90% at 100% 0%, rgb(255 255 255 / .6), transparent 60%), var(--sun); }
+  .hero .card::after { content: ''; position: absolute; right: -60px; bottom: -80px; width: 260px; height: 260px; border-radius: 50%; background: var(--tangerine); opacity: .55; filter: blur(30px); }
+  .eyebrow { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; color: var(--ink-soft); }
+  h1 { font-size: clamp(32px, 7vw, 54px); line-height: 1.05; letter-spacing: -.02em; margin: 8px 0 12px; position: relative; z-index: 1; }
+  .hero p { max-width: 620px; font-size: 17px; margin: 0; position: relative; z-index: 1; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; position: relative; z-index: 1; }
+  .pill { background: rgb(255 255 255 / .65); border-radius: 999px; padding: 7px 14px; font-size: 14px; font-weight: 500; }
+
+  /* Contents */
+  .toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 24px 0 8px; padding: 0; list-style: none; }
+  .toc a { display: flex; align-items: center; gap: 12px; text-decoration: none; background: #fff; border-radius: 20px; padding: 14px 16px; box-shadow: 0 1px 2px rgb(28 28 28 / .04), 0 8px 24px rgb(28 28 28 / .06); font-weight: 600; }
+  .toc a span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--cream-deep); font-size: 17px; flex: none; }
+  .toc small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+
+  /* Sections */
+  section.part { margin: 56px 0; }
+  .part > header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+  .part > header .num { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 16px; background: var(--ink); color: var(--sun); font-weight: 700; font-size: 18px; flex: none; }
+  h2 { font-size: clamp(24px, 4.6vw, 34px); letter-spacing: -.015em; line-height: 1.15; margin: 0; }
+  .lead { color: var(--ink-soft); font-size: 17px; max-width: 720px; margin: 6px 0 22px; }
+  h3 { font-size: 19px; margin: 0 0 8px; }
+
+  /* A step: phone screenshot + text */
+  .step { display: grid; grid-template-columns: 250px 1fr; gap: 28px; align-items: start; background: #fff; border-radius: 30px; padding: 22px; margin: 16px 0; box-shadow: 0 1px 2px rgb(28 28 28 / .04), 0 8px 24px rgb(28 28 28 / .06); }
+  .step.two { grid-template-columns: 250px 250px 1fr; }
+  .phone { display: block; border-radius: 30px; padding: 7px; background: var(--ink); box-shadow: 0 18px 40px rgb(28 28 28 / .22); }
+  .phone img { border-radius: 24px; width: 100%; aspect-ratio: 390 / 844; object-fit: cover; object-position: top; background: var(--cream-deep); }
+  .phone + .cap, .shot .cap { font-size: 12.5px; color: var(--muted); text-align: center; margin-top: 8px; }
+  ol.do { counter-reset: s; list-style: none; padding: 0; margin: 10px 0 0; }
+  ol.do li { counter-increment: s; position: relative; padding: 0 0 12px 44px; }
+  ol.do li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--sun); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  .btn { display: inline-block; background: var(--ink); color: #fff; border-radius: 999px; padding: 1px 10px; font-weight: 600; font-size: .92em; white-space: nowrap; }
+  .chip { display: inline-block; background: var(--cream-deep); border-radius: 999px; padding: 1px 10px; font-weight: 600; font-size: .92em; white-space: nowrap; }
+
+  .note { border-radius: 18px; padding: 12px 16px; margin: 12px 0 0; font-size: 15px; }
+  .note.tip { background: var(--leaf); color: var(--leaf-ink); }
+  .note.warn { background: var(--danger-soft); color: #8a2a20; }
+  .note.info { background: var(--sky); color: var(--sky-ink); }
+  .note b:first-child { margin-right: 4px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; background: var(--cream); border-radius: 999px; padding: 5px 12px; font-size: 14px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+
+  /* Gallery of smaller shots */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px; margin-top: 16px; }
+  .shot h4 { margin: 10px 2px 2px; font-size: 15px; }
+  .shot p { margin: 0 2px; font-size: 14px; color: var(--ink-soft); }
+
+  /* Developer part */
+  .dev { background: var(--ink); color: #f3efe6; border-radius: 36px; padding: 34px 24px; }
+  .dev h2, .dev h3 { color: #fff; }
+  .dev .lead { color: #cfc9bd; }
+  .dev .step { background: #26262b; box-shadow: none; }
+  .dev .phone { background: #000; }
+  .dev .note.info { background: #1d3346; color: #cfe4f7; }
+  .dev .note.warn { background: #3a1916; color: #f6c4bd; }
+  .dev .btn { background: var(--sun); color: var(--ink); }
+  .dev .part > header .num { background: var(--sun); color: var(--ink); }
+
+  /* FAQ */
+  details { background: #fff; border-radius: 20px; padding: 4px 18px; margin: 10px 0; box-shadow: 0 1px 2px rgb(28 28 28 / .04), 0 8px 24px rgb(28 28 28 / .06); }
+  summary { cursor: pointer; font-weight: 600; padding: 12px 0; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  summary::after { content: '+'; font-size: 22px; line-height: 1; color: var(--muted); }
+  details[open] summary::after { content: '–'; }
+  details p { margin: 0 0 14px; color: var(--ink-soft); }
+
+  footer { padding: 40px 0 60px; color: var(--muted); font-size: 14px; text-align: center; }
+
+  @media (max-width: 760px) {
+    .step, .step.two { grid-template-columns: 1fr; padding: 18px; }
+    .step .phone { max-width: 260px; margin: 0 auto; }
+    .step.two .phones { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .dev { padding: 26px 16px; border-radius: 28px; }
+  }
+  @media (min-width: 761px) { .step.two .phones { display: contents; } }
+  @media print {
+    .bar { position: static; } .step, details, .toc a { box-shadow: none; border: 1px solid var(--line); }
+    details { display: block; } details > * { display: block; } section.part { break-inside: avoid-page; }
+    .dev { background: #fff; color: var(--ink); border: 1px solid var(--line); } .dev h2, .dev h3 { color: var(--ink); } .dev .step { background: #fff; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bar"><div class="wrap">
+  <img src="/icons/icon-192.png" alt="" />
+  <b>ShopStock guide</b>
+  <a class="open" href="/">Open the app</a>
+</div></div>
+
+<main class="wrap">
+
+<div class="hero"><div class="card">
+  <div class="eyebrow">User guide · Version 1.1</div>
+  <h1>Run your shop from your phone</h1>
+  <p>ShopStock counts the goods you receive, takes them off as you sell, and shows what is left — even without internet. This guide walks you through every screen, step by step.</p>
+  <div class="pills">
+    <span class="pill">📦 Add stock</span><span class="pill">🛒 Sell</span><span class="pill">🧾 Send receipts</span>
+    <span class="pill">📊 Reports</span><span class="pill">📶 Works offline</span>
+  </div>
+</div></div>
+
+<ul class="toc">
+  <li><a href="#start"><span>🚀</span><div>Get started<small>Open, install, sign in</small></div></a></li>
+  <li><a href="#home"><span>🏠</span><div>Home<small>Today at a glance</small></div></a></li>
+  <li><a href="#sell"><span>🛒</span><div>Sell<small>Tick, check, done</small></div></a></li>
+  <li><a href="#receipts"><span>🧾</span><div>Receipts &amp; sales<small>Send and look back</small></div></a></li>
+  <li><a href="#stock"><span>📦</span><div>Add stock<small>Count goods in</small></div></a></li>
+  <li><a href="#products"><span>🏷️</span><div>Products &amp; categories<small>Names, prices, groups</small></div></a></li>
+  <li><a href="#reports"><span>📊</span><div>Reports<small>PDF, Excel, send</small></div></a></li>
+  <li><a href="#fix"><span>⚖️</span><div>Fix stock<small>Damage, counting</small></div></a></li>
+  <li><a href="#offline"><span>📶</span><div>Offline &amp; alerts<small>Sync, notifications</small></div></a></li>
+  <li><a href="#more"><span>⋯</span><div>More, share, sign out<small>Your account</small></div></a></li>
+  <li><a href="#developer"><span>🛠️</span><div>For the developer<small>Users, access, look</small></div></a></li>
+  <li><a href="#help"><span>💬</span><div>Help<small>Common questions</small></div></a></li>
+</ul>
+
+<!-- 1. Get started -->
+<section class="part" id="start">
+  <header><span class="num">1</span><h2>Get started</h2></header>
+  <p class="lead">ShopStock opens on <b>phones and tablets only</b> — not on computers. You do not need an app store.</p>
+
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/29-share.jpg"><img src="img/29-share.jpg" alt="Share ShopStock sheet with a QR code" loading="lazy" /></a><div class="cap">Someone shares the app</div></div>
+      <div><a class="phone" href="img/04-install.jpg"><img src="img/04-install.jpg" alt="Install ShopStock sheet" loading="lazy" /></a><div class="cap">Install on your phone</div></div>
+    </div>
+    <div>
+      <h3>Open the app and put it on your home screen</h3>
+      <ol class="do">
+        <li><b>Scan the QR code</b> with your phone camera, or tap the link someone sent you on WhatsApp or SMS.</li>
+        <li>A sheet asks you to <b>Install ShopStock</b>. On Android tap <span class="btn">Install app</span>. On iPhone tap <b>Share</b> → <b>Add to Home Screen</b> → <b>Add</b>.</li>
+        <li>From now on, open ShopStock from the icon on your home screen, like any app.</li>
+      </ol>
+      <p class="note tip"><b>Tip:</b> Closed the sheet by mistake? The yellow-and-black <b>Install ShopStock</b> card stays on Home until the app is installed.</p>
+    </div>
+  </div>
+
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/03-register.jpg"><img src="img/03-register.jpg" alt="Create your account, step 1" loading="lazy" /></a><div class="cap">Create your account</div></div>
+      <div><a class="phone" href="img/02-login-phone.jpg"><img src="img/02-login-phone.jpg" alt="Sign in with phone number" loading="lazy" /></a><div class="cap">Sign in with phone or email</div></div>
+    </div>
+    <div>
+      <h3>Create your account, then sign in</h3>
+      <ol class="do">
+        <li>On the sign-in screen tap <b>Create an account</b>.</li>
+        <li>Fill in the short steps: <b>your name and phone number</b>, then <b>your email</b>, then <b>a password</b> (8+ characters with a capital letter, a small letter and a number).</li>
+        <li>The very first person creates the shop and goes straight in. Everyone after that <b>waits for approval</b> — the developer gets a notice and approves you.</li>
+        <li>To sign in, type your <b>phone number or email</b> and your password, then tap <span class="btn">Sign in</span>. Any way of writing the number works: <span class="chip">024 123 4567</span> <span class="chip">+233 24 123 4567</span>.</li>
+      </ol>
+      <p class="note warn"><b>Careful:</b> after 5 wrong passwords the account locks for 15 minutes. Forgot your password? Tap <b>Forgot password?</b> — the developer resets it and gives you a temporary one, which you change at your next sign-in.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Home -->
+<section class="part" id="home">
+  <header><span class="num">2</span><h2>Home: your shop today</h2></header>
+  <p class="lead">The top stays in place while the cards scroll. Pick the period (Today, This week, This month…) with the date button.</p>
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/05-home.jpg"><img src="img/05-home.jpg" alt="Home screen with the Sales card" loading="lazy" /></a><div class="cap">Sales card</div></div>
+      <div><a class="phone" href="img/06-home-stock.jpg"><img src="img/06-home-stock.jpg" alt="Stock status card" loading="lazy" /></a><div class="cap">Stock status card</div></div>
+    </div>
+    <div>
+      <h3>Read the two big cards</h3>
+      <ol class="do">
+        <li><b>Sales (yellow):</b> today's money, the change against yesterday, and a 7‑day line. <b>Tap a day letter</b> (M, T, W…) to see that day's total; tap it again to go back to today. The small tiles show sales today, the period's total and items sold.</li>
+        <li><b>Stock status (orange):</b> how many pieces are in the shop, a <b>health ring</b> (the share of products still in stock), and a bar split into <b>in stock</b>, <b>running low</b> and <b>out of stock</b>. Tap a tile to see those products.</li>
+        <li>Below: the last stock you added, the best-selling product, and the <b>Low stock</b> list to reorder.</li>
+        <li>The round arrows at the top <b>refresh</b> the figures without reloading the app. The bell shows your <b>notifications</b>.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Sell -->
+<section class="part" id="sell">
+  <header><span class="num">3</span><h2>Sell</h2></header>
+  <p class="lead">A sale means the customer has paid. There is no card or MoMo step and no printer.</p>
+
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/07-items.jpg"><img src="img/07-items.jpg" alt="Items screen" loading="lazy" /></a><div class="cap">Items</div></div>
+      <div><a class="phone" href="img/08-items-ticked.jpg"><img src="img/08-items-ticked.jpg" alt="Two items ticked" loading="lazy" /></a><div class="cap">Items ticked (yellow)</div></div>
+    </div>
+    <div>
+      <h3>1 · Tick what the customer bought</h3>
+      <ol class="do">
+        <li>Tap the <b>Items</b> tab. Search by name, scan a barcode, or filter by category.</li>
+        <li><b>Tap each product</b> the customer is buying. It turns <b>yellow</b> and shows how many are in the sale. Tap it again to add one more.</li>
+        <li>Tap <span class="btn">Create Sale</span> at the bottom — it shows how many items and the total.</li>
+      </ol>
+      <div class="legend">
+        <span><i class="dot" style="background:#fff;border:2px solid #ccc"></i>Normal</span>
+        <span><i class="dot" style="background:var(--sun)"></i>In this sale</span>
+        <span><i class="dot" style="background:var(--sky);border:2px solid #0ea5e9"></i>Blue: low stock</span>
+        <span><i class="dot" style="background:var(--danger-soft);border:2px solid var(--danger)"></i>Red: out of stock</span>
+      </div>
+      <p class="note info"><b>Good to know:</b> a <b>red</b> product cannot be sold — tapping it only shows a message. Add stock first.</p>
+    </div>
+  </div>
+
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/09-cart.jpg"><img src="img/09-cart.jpg" alt="New sale sheet" loading="lazy" /></a><div class="cap">Check quantities</div></div>
+      <div><a class="phone" href="img/10-boxes-pieces.jpg"><img src="img/10-boxes-pieces.jpg" alt="Boxes and pieces" loading="lazy" /></a><div class="cap">Boxes &amp; pieces</div></div>
+    </div>
+    <div>
+      <h3>2 · Check the quantities</h3>
+      <ol class="do">
+        <li>Use <b>−</b> and <b>+</b> to change how many, or tap <b>Type quantity</b>.</li>
+        <li>For products sold by the box, tap <b>Enter boxes &amp; pieces</b>. Full boxes are charged at the <b>box price</b>, loose pieces at the <b>piece price</b> — the total updates as you go.</li>
+        <li>Remove a line with <b>Remove</b>. You can never sell more than is in stock.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="step">
+    <div><a class="phone" href="img/11-confirm-sale.jpg"><img src="img/11-confirm-sale.jpg" alt="Confirm the sale" loading="lazy" /></a><div class="cap">Confirm</div></div>
+    <div>
+      <h3>3 · Complete the sale</h3>
+      <ol class="do">
+        <li>Tap <span class="btn">Complete Sale</span>.</li>
+        <li>Check the summary and tap <b>Yes, create sale</b> (or <b>No, go back</b> to change something).</li>
+        <li>The stock goes down at once and the <b>receipt</b> opens.</li>
+      </ol>
+      <p class="note tip"><b>No internet?</b> Sell anyway. The sale is kept on the phone and sent by itself when the connection is back. It can never be counted twice.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Receipts -->
+<section class="part" id="receipts">
+  <header><span class="num">4</span><h2>Receipts and past sales</h2></header>
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/12-receipt.jpg"><img src="img/12-receipt.jpg" alt="Receipt" loading="lazy" /></a><div class="cap">Receipt</div></div>
+      <div><a class="phone" href="img/13-send.jpg"><img src="img/13-send.jpg" alt="PDF viewer with send button" loading="lazy" /></a><div class="cap">Send as PDF</div></div>
+    </div>
+    <div>
+      <h3>Send a receipt</h3>
+      <ol class="do">
+        <li>On the receipt tap <span class="btn">Send</span>. The PDF opens inside the app — nothing leaves the app until you choose.</li>
+        <li>Tap <b>Send</b> to share it on <b>WhatsApp</b> (or any app), or <b>Download</b> to keep it on the phone.</li>
+      </ol>
+    </div>
+  </div>
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/14-sales.jpg"><img src="img/14-sales.jpg" alt="Sales screen" loading="lazy" /></a><div class="cap">Sales by day</div></div>
+      <div><a class="phone" href="img/15-sale-detail.jpg"><img src="img/15-sale-detail.jpg" alt="Sale detail" loading="lazy" /></a><div class="cap">One sale</div></div>
+    </div>
+    <div>
+      <h3>Look back at sales</h3>
+      <ol class="do">
+        <li>Open the <b>Sales</b> tab. Use the arrows at the top to move between days; the <b>Total sales</b> card stays in view while the list scrolls.</li>
+        <li>Tap a sale to see its items, open its receipt again, or <b>return items</b> (they can go back into stock).</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Stock -->
+<section class="part" id="stock">
+  <header><span class="num">5</span><h2>Add stock (goods received)</h2></header>
+  <p class="lead">Whenever goods arrive, count them in. Sales then take them off by themselves.</p>
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/16-stock.jpg"><img src="img/16-stock.jpg" alt="Stock screen" loading="lazy" /></a><div class="cap">Stock</div></div>
+      <div><a class="phone" href="img/17-stock-send.jpg"><img src="img/17-stock-send.jpg" alt="Send stock report" loading="lazy" /></a><div class="cap">Send to the supplier</div></div>
+    </div>
+    <div>
+      <h3>The Stock screen</h3>
+      <ol class="do">
+        <li>The yellow card shows the value of everything in the shop and what has been sold so far.</li>
+        <li>Each product shows <b>in stock</b> and <b>sold</b>, in boxes and pieces.</li>
+        <li>Tap <span class="btn">Send</span> to send the person who supplied the goods a report of <b>what is left and what was sold</b>: as a <b>PDF</b>, an <b>Excel</b> file or a short <b>text message</b>.</li>
+      </ol>
+      <p class="note info"><b>Private:</b> reports you send never show your buying prices or profit.</p>
+    </div>
+  </div>
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/18-add-stock-howto.jpg"><img src="img/18-add-stock-howto.jpg" alt="Add stock with How to count examples" loading="lazy" /></a><div class="cap">Start: date and examples</div></div>
+      <div><a class="phone" href="img/18b-add-stock-pick.jpg"><img src="img/18b-add-stock-pick.jpg" alt="Pick a product" loading="lazy" /></a><div class="cap">Pick the product</div></div>
+    </div>
+    <div>
+      <h3>Count new goods in</h3>
+      <ol class="do">
+        <li>On <b>Stock</b> tap <span class="btn">Add stock</span>. Check the date the goods arrived.</li>
+        <li>Tap <b>Add product</b> and pick it (or add a new product).</li>
+        <li>Enter what arrived (see <b>Boxes × pieces</b> below) and how many were <b>damaged</b>.</li>
+        <li>Add more products the same way, then tap <span class="btn">Add to stock</span>, check the list and tap <b>Yes, add to stock</b>.</li>
+      </ol>
+      <p class="note tip"><b>Tip:</b> damaged pieces are recorded but never added to what you can sell.</p>
+    </div>
+  </div>
+
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/19-add-stock-lines.jpg"><img src="img/19-add-stock-lines.jpg" alt="5 boxes times 12 pieces equals 60" loading="lazy" /></a><div class="cap">5 boxes × 12 = 60 pieces</div></div>
+      <div><a class="phone" href="img/19b-add-stock-confirm.jpg"><img src="img/19b-add-stock-confirm.jpg" alt="Confirm: 3 × 24 + 5 loose = 77" loading="lazy" /></a><div class="cap">Confirm shows the sum</div></div>
+    </div>
+    <div>
+      <h3>Boxes × pieces in each box (+ loose pieces)</h3>
+      <p>Every product line has three boxes to fill. ShopStock multiplies and adds for you, and shows the total in pieces:</p>
+      <p style="text-align:center;font-size:18px;font-weight:700;background:var(--cream);border-radius:16px;padding:12px">Boxes &nbsp;×&nbsp; Pieces in each box &nbsp;+&nbsp; Loose pieces &nbsp;=&nbsp; Pieces into stock</p>
+      <table style="width:100%;border-collapse:collapse;font-size:15px">
+        <thead><tr style="text-align:left;color:var(--muted);font-size:13px"><th style="padding:6px 4px">What arrived</th><th>Boxes</th><th>In each box</th><th>Loose</th><th style="text-align:right">Total</th></tr></thead>
+        <tbody>
+          <tr style="border-top:1px solid var(--line)"><td style="padding:8px 4px">5 boxes, 12 in each</td><td>5</td><td>12</td><td>0</td><td style="text-align:right"><b>60</b></td></tr>
+          <tr style="border-top:1px solid var(--line)"><td style="padding:8px 4px">1 box of 12</td><td>1</td><td>12</td><td>0</td><td style="text-align:right"><b>12</b></td></tr>
+          <tr style="border-top:1px solid var(--line)"><td style="padding:8px 4px">3 boxes of 24, plus 5 loose</td><td>3</td><td>24</td><td>5</td><td style="text-align:right"><b>77</b></td></tr>
+          <tr style="border-top:1px solid var(--line)"><td style="padding:8px 4px">8 single pieces, no box</td><td>0</td><td>–</td><td>8</td><td style="text-align:right"><b>8</b></td></tr>
+        </tbody>
+      </table>
+      <p class="note info"><b>Different box this time?</b> Just change <b>Pieces in each box</b> for this delivery (a box of 24 today, of 12 next week). Only the total pieces go into stock. The box size used when <i>selling</i> stays the one set on the product.</p>
+      <p class="note tip"><b>On the product:</b> “Pieces in one box” is how you sell it. A box holds 12 → type <b>12</b>. Sold only one by one → <b>1</b>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 6. Products -->
+<section class="part" id="products">
+  <header><span class="num">6</span><h2>Products and categories</h2></header>
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/20-new-product.jpg"><img src="img/20-new-product.jpg" alt="Add product form" loading="lazy" /></a><div class="cap">New product</div></div>
+      <div><a class="phone" href="img/21-new-category.jpg"><img src="img/21-new-category.jpg" alt="New category sheet" loading="lazy" /></a><div class="cap">New category</div></div>
+    </div>
+    <div>
+      <h3>Add a product</h3>
+      <ol class="do">
+        <li>Go to <b>More → Products</b> and tap <b>+</b>, or add it while adding stock.</li>
+        <li>Fill in the name, brand and size, pick a <b>category</b>, and set the <b>piece price</b>. If it comes in boxes, enter <b>pieces in one box</b> and the <b>box price</b>.</li>
+        <li>A photo is optional — you can add it later.</li>
+      </ol>
+      <h3 style="margin-top:18px">Add a category</h3>
+      <ol class="do">
+        <li>Under the Category box tap <b>+ New category</b> (it is selected for you at once), or tap <span class="chip">+ Category</span> on the Stock screen, or go to <b>More → Categories → +</b>.</li>
+        <li>Give it a name, an icon and a colour, then <b>Save</b>.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- 7. Reports -->
+<section class="part" id="reports">
+  <header><span class="num">7</span><h2>Reports</h2></header>
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/22-reports.jpg"><img src="img/22-reports.jpg" alt="Reports" loading="lazy" /></a><div class="cap">Reports &amp; charts</div></div>
+      <div><a class="phone" href="img/23-pdf.jpg"><img src="img/23-pdf.jpg" alt="PDF report viewer" loading="lazy" /></a><div class="cap">PDF in the app</div></div>
+    </div>
+    <div>
+      <h3>See how the shop is doing</h3>
+      <ol class="do">
+        <li>Open <b>More → Reports &amp; charts</b>. Choose <b>7 days</b>, <b>30 days</b>, <b>This month</b>…</li>
+        <li>See net sales, profit (only you see buying prices), items sold, returns, and sales per day. Tap a bar to see that day.</li>
+        <li>Tap <span class="btn">PDF</span> to view the report inside the app, then <b>Send</b> it or <b>Download</b> it. Excel files are shared the same way.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- 8. Fix stock -->
+<section class="part" id="fix">
+  <header><span class="num">8</span><h2>When the stock is not right</h2></header>
+  <div class="grid">
+    <div class="shot"><a class="phone" href="img/24-adjust.jpg"><img src="img/24-adjust.jpg" alt="New stock adjustment" loading="lazy" /></a>
+      <h4>Stock adjustments</h4><p>More → Stock adjustments → <b>+</b>. Record damaged, expired, lost or found items with a reason.</p></div>
+    <div class="shot"><a class="phone" href="img/25-count.jpg"><img src="img/25-count.jpg" alt="Stock count" loading="lazy" /></a>
+      <h4>Stock count</h4><p>More → Stock count. Type what is really on the shelf; ShopStock shows the differences and fixes them when you tap <b>Save count</b>.</p></div>
+  </div>
+  <p class="note info"><b>Every change is kept:</b> adjustments and counts are written in the activity log and cannot be edited or deleted afterwards.</p>
+</section>
+
+<!-- Credit sales and email -->
+<section class="part" id="credit">
+  <header><span class="num">8b</span><h2>Credit sales (pay in parts) and email</h2></header>
+  <ol>
+    <li>On <b>Items</b>, tick what the customer or company takes (for example 50 of 100 curtains) and tap <b>Create Sale</b>.</li>
+    <li>Tap <b>Sell on credit</b>, type their name, what they pay now, and (optional) the day they promised to pay next.</li>
+    <li>The goods leave stock at once (100 → 50 left). <b>More → Credit sales</b> lists who still owes, who is due today and who is overdue.</li>
+    <li>When they pay, open their credit sale → <b>Collect payment</b>. It adds to what they paid and shows the balance. It can never be more than what is owed.</li>
+  </ol>
+  <p class="note info"><b>Always tallies:</b> every product on Stock shows <i>received − sold − on credit − damaged = left</i> with a ✓.</p>
+  <ul>
+    <li><b>Email a report:</b> Reports or Stock → <b>Email</b>: choose who, tick PDF/Excel, add a message, Send. Buying prices are left out when it goes to someone else.</li>
+    <li><b>Forgot password:</b> on the sign-in screen tap <b>Forgot password?</b> — a 6-digit code comes by email.</li>
+    <li><b>Your emails:</b> More → <b>Email &amp; notifications</b> to switch sign-in alerts, stock alerts and news on or off.</li>
+  </ul>
+</section>
+
+<!-- 9. Offline -->
+<section class="part" id="offline">
+  <header><span class="num">9</span><h2>Offline, sync and notifications</h2></header>
+  <div class="grid">
+    <div class="shot"><a class="phone" href="img/26-sync.jpg"><img src="img/26-sync.jpg" alt="Sync and conflicts" loading="lazy" /></a>
+      <h4>Sync &amp; conflicts</h4><p>Shows sales waiting to be sent. If a sale could not be saved (for example the stock ran out meanwhile), it waits here for you to fix — nothing is thrown away.</p></div>
+    <div class="shot"><a class="phone" href="img/27-notifications.jpg"><img src="img/27-notifications.jpg" alt="Notifications" loading="lazy" /></a>
+      <h4>Notifications</h4><p>The bell shows live alerts: low or finished stock, stock added, new versions and changes from support. New ones slide in at the top.</p></div>
+  </div>
+  <p class="note tip"><b>New version?</b> A pop-up shows the version on your phone and the new one. Tap <span class="btn">Update now</span> — your sales and anything saved offline stay. You can also check in <b>More → Check for updates</b>.</p>
+</section>
+
+<!-- 10. More -->
+<section class="part" id="more">
+  <header><span class="num">10</span><h2>More, sharing and signing out</h2></header>
+  <div class="grid">
+    <div class="shot"><a class="phone" href="img/28-more.jpg"><img src="img/28-more.jpg" alt="More screen" loading="lazy" /></a>
+      <h4>More</h4><p>Your name and details stay at the top; the menu scrolls: reports, products, categories, adjustments, stock count, activity, sync, settings.</p></div>
+    <div class="shot"><a class="phone" href="img/29-share.jpg"><img src="img/29-share.jpg" alt="Share the app" loading="lazy" /></a>
+      <h4>Share the app</h4><p>More → <b>Share app</b>: show the QR code, <b>Copy</b> the link, send it on <b>WhatsApp</b> or <b>SMS</b>, or save a <b>QR poster</b> to print for the shop.</p></div>
+    <div class="shot"><a class="phone" href="img/30-signout.jpg"><img src="img/30-signout.jpg" alt="Sign out" loading="lazy" /></a>
+      <h4>Sign out</h4><p>More → Sign out asks first. It warns you if any sale is not sent yet and offers <b>Send now</b>. Tap <b>Stay</b> to cancel.</p></div>
+  </div>
+</section>
+
+<!-- 11. Developer -->
+<section class="part dev" id="developer">
+  <header><span class="num">11</span><h2>For the developer (support)</h2></header>
+  <p class="lead">Signed in as the developer, <b>More → Support</b> holds everything to look after the shop. The shop manager never sees this screen.</p>
+
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/31-support-users.jpg"><img src="img/31-support-users.jpg" alt="Users" loading="lazy" /></a><div class="cap">Users</div></div>
+      <div><a class="phone" href="img/35-add-user.jpg"><img src="img/35-add-user.jpg" alt="Add user" loading="lazy" /></a><div class="cap">Add user</div></div>
+    </div>
+    <div>
+      <h3>Users</h3>
+      <ol class="do">
+        <li><b>Approve</b> or <b>Reject</b> people who signed up (you get a notification for each).</li>
+        <li><span class="btn">Add user</span> creates an account with a temporary password to hand over.</li>
+        <li><b>Reset password</b> (signs them out everywhere, gives a temporary password), <b>Unlock</b> after too many wrong passwords, <b>Block / Unblock</b>, or <b>Remove</b> (history is kept, the email and phone are freed).</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="step two">
+    <div class="phones">
+      <div><a class="phone" href="img/32-support-access.jpg"><img src="img/32-support-access.jpg" alt="Shop manager access" loading="lazy" /></a><div class="cap">Access</div></div>
+      <div><a class="phone" href="img/33-support-layout.jpg"><img src="img/33-support-layout.jpg" alt="Look and layout" loading="lazy" /></a><div class="cap">Look &amp; layout</div></div>
+    </div>
+    <div>
+      <h3>Shop manager access</h3>
+      <ol class="do">
+        <li><b>Hide bottom tabs</b> (Home, Stock, Items, Sales).</li>
+        <li><b>Switch processes off</b>: change prices, see cost and profit, manage categories, returns, correct stock and more. The server refuses them too — it is not only hidden.</li>
+        <li>Tap <b>Save</b>; the shop manager's phone updates at once.</li>
+      </ol>
+      <h3 style="margin-top:18px">Look &amp; layout</h3>
+      <ol class="do">
+        <li>Choose how <b>product cards</b> show on Items: <b>Grid</b>, <b>Large</b>, <b>Compact</b> or <b>List</b>.</li>
+        <li>Pick <b>card corners</b> (Round, Soft, Square), <b>card style</b> (Shadow, Outline, Flat), the <b>font</b> and the <b>text size</b>. The preview — and your own phone — change as you tap.</li>
+        <li>Tap <span class="btn">Save for everyone</span>. Every phone gets the new look straight away. <b>Default</b> puts the original look back.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="step">
+    <div><a class="phone" href="img/34-support-security.jpg"><img src="img/34-support-security.jpg" alt="Security and backups" loading="lazy" /></a><div class="cap">Security &amp; data</div></div>
+    <div>
+      <h3>Security, backups and updates</h3>
+      <ol class="do">
+        <li><b>Security</b> shows wrong passwords, locked accounts and blocked addresses in the last 24 hours, plus recent sign-ins. Unblock an address from here.</li>
+        <li><b>Back up now</b> saves an encrypted copy of the shop data; <b>Check log now</b> confirms the stock matches its history.</li>
+        <li><b>Updating:</b> upload <code>shopstock-update.zip</code> in cPanel File Manager, extract it (overwrite), then tap <b>Update database</b> if it is red. Phones show the update pop-up by themselves.</li>
+      </ol>
+      <p class="note warn"><b>Keep safe:</b> the developer login and database password are in <code>deploy/hosting.env</code> only. Never send them in a chat.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 12. Help -->
+<section class="part" id="help">
+  <header><span class="num">12</span><h2>Help and common questions</h2></header>
+  <details><summary>It says "Open ShopStock on your phone or tablet"</summary><p>ShopStock only works on real phones and tablets. Computers, and computer browsers pretending to be a phone, are blocked. Open the link on your phone.</p></details>
+  <details><summary>I forgot my password / my account is locked</summary><p>Tap <b>Forgot password?</b> or <b>Get help</b> on the sign-in screen and contact support. The developer resets it and gives you a temporary password; you choose a new one at sign-in. A lock after wrong passwords ends by itself after 15 minutes.</p></details>
+  <details><summary>My account is "waiting for approval"</summary><p>New sign-ups are approved by the developer. You will be able to sign in once they approve you.</p></details>
+  <details><summary>I sold something with no internet. Is it lost?</summary><p>No. It is saved on the phone and sent automatically when you are back online. See <b>More → Sync &amp; conflicts</b>. Do not sign out until it shows <b>Everything is sent</b>.</p></details>
+  <details><summary>A product is red and I cannot sell it</summary><p>It is out of stock. Add stock for it first (<b>Stock → Add stock</b>), then it can be sold again.</p></details>
+  <details><summary>How do I send the supplier what is left and what was sold?</summary><p>On the <b>Stock</b> tab tap <b>Send</b> and choose PDF, Excel or a text message. Buying prices are never included.</p></details>
+  <details><summary>The app looks different today</summary><p>Support may have changed the look (card style, font or text size). You will see a notification "The app has a new look".</p></details>
+  <details><summary>I do not see the install pop-up</summary><p>It only appears on the real web address (https) in Chrome or Safari, and not when the app is already installed. Use <b>More → Install app on this phone</b>, or the Install card on Home.</p></details>
+</section>
+
+</main>
+
+<footer>ShopStock · stock and sales for your shop · Guide for version 1.1 · <a href="/">Open the app</a></footer>
+</body>
+</html>
