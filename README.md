@@ -103,183 +103,45 @@ The full illustrated guide is also inside the app at **/help** and **/guide/**.
 
 ## For developers
 
-- `backend/` — Laravel 12 JSON API (`/api/v1`), Sanctum, spatie/laravel-permission, Pest (MySQL/MariaDB)
-- `frontend/` — React 18 + TypeScript (strict) + Vite + Tailwind 4, Zustand, Dexie (offline), Workbox (PWA)
-- `deploy/` — `build-cpanel.sh` makes the install/update zips; see [deploy/CPANEL-UPLOAD.md](deploy/CPANEL-UPLOAD.md)
-- `docs/` — design notes, training guide, UAT checklist
-
-## Requirements
-
-- PHP 8.3+ with pdo_mysql, bcmath, gd (WebP), intl, fileinfo
-- MySQL 8 or MariaDB 10.4+ (XAMPP's MariaDB is fine locally)
-- Composer 2, Node 20+
-
-## Install (local)
-
-```bash
-# 1. Databases (XAMPP MariaDB shown)
-/Applications/XAMPP/xamppfiles/bin/mysql -uroot -e "
-  CREATE DATABASE shopstock CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-  CREATE DATABASE shopstock_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-
-# 2. API
-cd backend
-composer install
-cp .env.example .env          # then check DB_* values
-php artisan key:generate
-php artisan migrate --seed    # roles, demo accounts and a demo shop
-php artisan serve             # http://localhost:8000
-
-# 3. App (second terminal)
-cd frontend
-npm install
-npm run dev                   # http://localhost:5173 and http://<mac-ip>:5173 on your Wi-Fi
-```
-
-Open the app on a phone on the same Wi-Fi at `http://<mac-ip>:5173` (e.g.
-`http://192.168.1.100:5173`). Vite forwards `/api` and `/storage` to Laravel.
-
-Installing the app, offline mode and the camera scanner need **HTTPS**:
-`npm run dev:https` (or a second server: `HTTPS=1 npx vite --port 5174 --bypass-lock`)
-and open `https://<mac-ip>:5174`. The certificate is self-signed, so the phone
-shows a warning once: tap *Advanced → Proceed*. Then use the browser menu →
-*Install app / Add to Home screen*.
-
-## Demo accounts
-
-All demo accounts use the password **`Shop@2026`**. They are created by
-`php artisan db:seed` and must never exist in production.
-
-| Role | Email |
+| Folder | What it is |
 |---|---|
-| Developer (support) | dev@shopstock.test |
-| Owner (sells herself) | ama@shopstock.test |
+| `backend/` | Laravel 12 API (`/api/v1`), Sanctum, Pest tests on MySQL/MariaDB |
+| `frontend/` | React 18 + TypeScript + Vite + Tailwind PWA (works offline) |
+| `deploy/` | `build-cpanel.sh` builds the install/update zips — see [CPANEL-UPLOAD.md](deploy/CPANEL-UPLOAD.md) |
+| `docs/` | Design notes, training guide, UAT checklist |
 
-There are no cashier or other logins: the owner sells herself (decision 2026-12-24).
+**Needs:** PHP 8.3+, MySQL 8 or MariaDB 10.4+, Composer 2, Node 20+.
 
-The demo shop has 5 categories, 20 products from Grace (UK), 3 goods
-receipts and about three weeks of sales.
-
-## How stock works
-
-- Stock **only** enters through *Receive goods* (quantity − damaged per product)
-  and leaves through sales (later: returns and approved adjustments).
-- Every change is a row in the append-only `stock_movements` ledger; the
-  product's `stock_on_hand` is a cached balance updated in the same transaction.
-- Sales lock product rows, read prices from the database and use the client's
-  idempotency key, so two tills can't oversell and retries never duplicate.
-- `php artisan shopstock:reconcile-stock` (scheduled nightly at 02:00) checks
-  the cache against the ledger and alerts on any mismatch.
-
-## Running tests
-
-Tests run against the `shopstock_test` MySQL/MariaDB database (set in
-`backend/phpunit.xml`), not SQLite, so row locks, CHECK constraints and
-triggers behave exactly as in production. The `Concurrency` suite starts real
-parallel PHP processes to prove the last unit can't be sold twice.
+### Run it locally
 
 ```bash
-cd backend && ./vendor/bin/pest            # all suites (~45 s)
-cd backend && ./vendor/bin/pest --testsuite=Feature
-cd frontend && npm test                    # pricing + CSV unit tests (vitest)
-cd frontend && npm run build               # type-checks in strict mode
+# databases: shopstock and shopstock_test (utf8mb4)
+cd backend && composer install && cp .env.example .env
+php artisan key:generate && php artisan migrate --seed   # demo shop
+php artisan serve                                        # API on :8000
+
+cd frontend && npm install && npm run dev                # app on :5173
 ```
 
-## Account support (developer)
+Open `http://<computer-ip>:5173` on a phone on the same Wi-Fi. Installing the
+app, offline mode and the camera need HTTPS: `npm run dev:https`.
+Demo logins (`dev@shopstock.test`, `ama@shopstock.test`) come from the seeder
+and must never exist on the live site.
 
-The owner can reset her own password with a 6-digit email code (Forgot password?), or the developer does it.
-
-| Task | In the app (developer: More → Support) | From the server terminal |
-|---|---|---|
-| Reset a password | `POST /api/v1/users/{id}/reset-password` → one-time temporary password | `php artisan shopstock:reset-password ama@example.com` |
-| Unlock after 5 failed logins | `POST /api/v1/users/{id}/unlock` | `php artisan shopstock:unlock ama@example.com` |
-| Disable / enable an account | `POST /api/v1/users/{id}/deactivate` · `/activate` | — |
-
-- A reset gives a temporary password, signs the user out on every device and
-  forces them to choose a new password at next login.
-- There are no other logins and no way to create one through the API.
-- Every action is written to the hash-chained, append-only activity log.
-
-## API conventions
-
-```json
-{ "success": true,  "data": {}, "meta": {} }
-{ "success": false, "message": "…", "code": "STOCK_INSUFFICIENT", "errors": { "field": ["…"] } }
-```
-
-Error codes: `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`,
-`TOO_MANY_REQUESTS`, `INVALID_CREDENTIALS`, `ACCOUNT_LOCKED`, `ACCOUNT_DISABLED`,
-`PASSWORD_CHANGE_REQUIRED`, `CATEGORY_HAS_PRODUCTS`, `CATEGORY_LIST_CHANGED`,
-`POSSIBLE_DUPLICATE`, `PRODUCT_HAS_HISTORY`, `PRODUCT_IMAGE_LIMIT`,
-`STOCK_INSUFFICIENT`, `IMPORT_INVALID`, `IMPORT_EXPIRED`, `BACKUP_FAILED`,
-`SERVER_ERROR`.
-
-Main endpoints: `auth/*`, `users/*` (developer), `dashboard`, `categories`
-(+ `reorder`), `products` (+ `lookup`, `archive`, `restore`, `price-history`,
-`images`, `import/*`), `goods-receipts`, `sales` (+ `returns`),
-`stock-adjustments`, `stock-counts`, `reports/sales` and `reports/stock`
-(+ `/pdf`), `settings`, `activity-logs`, `system/*` (developer), `health`.
-
-## Operations (Phase 4)
-
-Nightly jobs (needs one cron line: `* * * * * cd /path/backend && php artisan schedule:run`):
-
-| Time | Command | What it does |
-|---|---|---|
-| 01:30 | `shopstock:backup` | Encrypted backup of the database (with triggers) and product photos; copy off the server; keeps the newest 30 |
-| 02:00 | `shopstock:reconcile-stock` | Cached stock must equal the ledger |
-| 02:15 | `shopstock:verify-audit` | Recomputes the activity-log hash chain; any edited/removed entry is reported |
-
-Failures are logged as `critical` and shown on **More → Support** (developer).
-
-**Backups**
+### Tests
 
 ```bash
-php artisan shopstock:backup-key            # once: put BACKUP_KEY in .env AND in your password manager
-php artisan shopstock:backup                # make one now
-php artisan shopstock:backup --list
-php artisan shopstock:backup --verify=shopstock-20261224-013000.ssbk
-# Restore drill (does not touch live data):
-php artisan shopstock:restore shopstock-20261224-013000.ssbk --database=shopstock_drill
-# Real restore (asks you to type the database name):
-php artisan shopstock:restore shopstock-20261224-013000.ssbk
+cd backend && ./vendor/bin/pest     # API, stock and concurrency tests
+cd frontend && npm test             # pricing and CSV
 ```
 
-- Format: `.ssbk` = libsodium secretstream (XChaCha20-Poly1305) over a zip of
-  `database.sql.gz`, `photos/…` and `manifest.json`. A wrong key, edited or
-  cut-off file is refused.
-- Off-site copy: `BACKUP_OFFSITE_PATH` (a folder synced by rclone / Google
-  Drive / Dropbox, or a mounted drive) or `BACKUP_OFFSITE_DISK` (any Laravel
-  disk, e.g. `s3` after `composer require league/flysystem-aws-s3-v3`).
-- Without `BACKUP_KEY` no backup can be restored. Keep it off the server.
+### How it stays correct and safe
 
-**Go-live checklist:** `php artisan shopstock:security-check` (also on the
-Support screen). It fails until: production mode, debug off, HTTPS `APP_URL`,
-`CORS_ALLOWED_ORIGINS` set, database password, no account on the demo
-password, sign-in expiry, backup key, off-site copy, and a recent backup and
-audit check. Start from `backend/.env.production.example`.
-
-Firewall (`App\Services\Firewall`, settings `FIREWALL_*` in `.env`): blocks
-addresses after repeated failed sign-ins, known hacking tools and attack
-probes; bans expire on their own and are listed on Support. Allow your own
-IP with `FIREWALL_ALLOW_IPS`.
-
-Hardening in place: strict CORS (only the app's origin, no credentials),
-`Content-Security-Policy: default-src 'none'` and other security headers on
-every API response, HSTS over HTTPS, `https` forced for generated links in
-production, `TRUSTED_PROXIES` for a reverse proxy, rate limits on login,
-API, PDFs and backups. Also set `expose_php=Off` in php.ini.
-
-## Deployment notes
-
-- HTTPS only (also required for the PWA, offline mode and the camera).
-- The migrations create database triggers. On MySQL with binary logging on,
-  set `log_bin_trust_function_creators=1` or run migrations as a user with
-  the `TRIGGER` privilege.
-- Run `php artisan db:seed --class=RolesAndPermissionsSeeder` on every deploy
-  (idempotent). Do **not** run the full `DatabaseSeeder` in production.
-- Create the owner's login once with tinker or a seeder, then reset her
-  password from Support so she chooses her own.
-- Serve `/storage/*` (signed product-photo URLs) through Laravel, like `/api`.
-- `php artisan config:cache route:cache view:cache` after each deploy.
-
+- Every stock change is a row in an append-only ledger; sales lock rows and
+  use idempotency keys, so stock can't be oversold or a sale saved twice.
+- Nightly jobs: encrypted backup, stock reconcile, activity-log check
+  (cron: `* * * * * php artisan schedule:run`).
+- Database updates run by themselves after an upload; phones update themselves.
+- Firewall against repeated failed sign-ins and hacking tools, strict CORS and
+  security headers. Run `php artisan shopstock:security-check` before going live.
+- **No secrets in git:** keep passwords and keys in `backend/.env` only.
