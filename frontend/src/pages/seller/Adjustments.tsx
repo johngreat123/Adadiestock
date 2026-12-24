@@ -51,7 +51,7 @@ export default function Adjustments() {
       </div>
 
       <button type="button" onClick={() => setCreating(true)} aria-label="New adjustment"
-        className="fixed bottom-[100px] right-[max(20px,calc(50vw_-_var(--app-w)/2_+_20px))] z-20 grid size-14 place-items-center rounded-full bg-sun shadow-soft">
+        className="float-above-nav fixed bottom-[100px] right-[max(20px,calc(50vw_-_var(--app-w)/2_+_20px))] z-20 grid size-14 place-items-center rounded-full bg-sun shadow-soft">
         <Plus className="size-6" strokeWidth={2} />
       </button>
       {creating && <NewAdjustmentSheet onClose={() => setCreating(false)} onDone={() => { setCreating(false); void reload() }} />}

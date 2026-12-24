@@ -51,7 +51,7 @@ export default function Leases() {
         </ul>
       </div>
       {canSell && <Link to="/credit-sales/new" aria-label="New credit sale"
-        className="fixed bottom-28 right-5 z-30 flex h-14 items-center gap-2 rounded-full bg-sun px-5 font-semibold shadow-soft">
+        className="float-above-nav fixed bottom-28 right-5 z-30 flex h-14 items-center gap-2 rounded-full bg-sun px-5 font-semibold shadow-soft">
         <Plus className="size-5" /> New credit sale
       </Link>}
     </>

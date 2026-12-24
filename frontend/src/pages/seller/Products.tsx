@@ -55,7 +55,7 @@ export default function Products() {
         </div>
       </div>
       {canManage && <button type="button" onClick={() => navigate('/products/new')} aria-label="Add product"
-        className="fixed bottom-[100px] right-[max(20px,calc(50vw_-_var(--app-w)/2_+_20px))] z-20 grid size-14 place-items-center rounded-full bg-sun shadow-soft">
+        className="float-above-nav fixed bottom-[100px] right-[max(20px,calc(50vw_-_var(--app-w)/2_+_20px))] z-20 grid size-14 place-items-center rounded-full bg-sun shadow-soft">
         <Plus className="size-6" strokeWidth={2} />
       </button>}
     </>

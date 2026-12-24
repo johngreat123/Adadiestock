@@ -164,3 +164,14 @@
 }
 .hero-float { animation: hero-float 6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .hero-float { animation: none; } }
+
+/* Hide the tabs and top bar while scrolling down (see lib/scrollChrome.ts). */
+.chrome-bottom, .chrome-top, .float-above-nav {
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-chrome='hidden'] .chrome-bottom { transform: translateY(calc(100% + 90px)); }
+html[data-chrome='hidden'] .chrome-top { transform: translateY(-100%); }
+html[data-chrome='hidden'] .float-above-nav { transform: translateY(72px); }
+@media (prefers-reduced-motion: reduce) {
+  .chrome-bottom, .chrome-top, .float-above-nav { transition: none; }
+}

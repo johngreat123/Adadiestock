@@ -156,13 +156,13 @@ export default function Items() {
       </div>
 
       {notice && (
-        <p role="alert" className="fixed inset-x-0 bottom-[160px] z-30 mx-auto w-[calc(100%-40px)] max-w-[400px] rounded-[18px] bg-danger px-4 py-3 text-center text-[14px] font-medium text-white shadow-soft">
+        <p role="alert" className="float-above-nav fixed inset-x-0 bottom-[160px] z-30 mx-auto w-[calc(100%-40px)] max-w-[400px] rounded-[18px] bg-danger px-4 py-3 text-center text-[14px] font-medium text-white shadow-soft">
           {notice}
         </p>
       )}
 
       {/* Action bar (reference: yellow "+" and black "Create Sale →") */}
-      <div className="fixed inset-x-0 bottom-[88px] z-20 mx-auto flex max-w-(--app-w) items-center gap-3 px-5">
+      <div className="float-above-nav fixed inset-x-0 bottom-[88px] z-20 mx-auto flex max-w-(--app-w) items-center gap-3 px-5">
         <button type="button" onClick={() => setCartOpen(true)} disabled={count === 0}
           className="flex h-14 flex-1 items-center justify-between rounded-full bg-inverse pl-7 pr-6 text-[17px] font-medium text-white shadow-[0_10px_30px_rgb(28_28_28/0.25)] transition active:scale-[0.99] disabled:bg-ink/60">
           <span className="flex-1 text-center">

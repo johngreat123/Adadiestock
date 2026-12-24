@@ -11,14 +11,14 @@ export interface NavItem {
   icon: LucideIcon
 }
 
-/** Icon + label tabs; the active tab sits in a yellow rounded pill (reference: Dashboard). */
+/** Icon + label tabs docked to the bottom edge; the active tab sits in a yellow rounded pill. */
 export function BottomNav({ items }: { items: NavItem[] }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-(--app-w) px-3 pb-[max(env(safe-area-inset-bottom),10px)]"
+      className="chrome-bottom fixed inset-x-0 bottom-0 z-30 mx-auto max-w-(--app-w) rounded-t-[24px] border-t border-line bg-card/95 px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom),6px)] shadow-[0_-6px_24px_rgb(28_28_28/0.06)] backdrop-blur"
     >
-      <ul className="flex justify-between rounded-[22px] bg-card/95 p-1.5 shadow-soft backdrop-blur">
+      <ul className="flex justify-between gap-1">
         {items.map(({ to, label, icon: Icon }) => (
           <li key={to} className="flex-1">
             <NavLink
