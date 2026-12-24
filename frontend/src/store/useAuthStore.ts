@@ -1,3 +1,4 @@
+import { TOUR_PERMISSIONS } from '../lib/tour'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { setAuthToken, setUnauthenticatedHandler } from '../services/api'
@@ -63,7 +64,8 @@ export const useAuthStore = create<AuthState>()(
         set({ token: null, expiresAt: null, user: null })
       },
 
-      can: (permission) => get().user?.permissions.includes(permission) ?? false,
+      // Not signed in: the tour may look at screens (never change anything).
+      can: (permission) => { const u = get().user; return u ? u.permissions.includes(permission) : TOUR_PERMISSIONS.includes(permission) },
     }),
     {
       name: 'shopstock-auth',

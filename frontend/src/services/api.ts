@@ -1,3 +1,4 @@
+import { PUBLIC_API, tourAnswer, useTour } from '../lib/tour'
 import { deviceId } from '../lib/device'
 import { CURRENT } from '../lib/version'
 /**
@@ -73,6 +74,17 @@ export interface WithMeta<T> {
 }
 
 async function send<T>(method: Method, path: string, body?: unknown, retried = false): Promise<WithMeta<T>> {
+  // Not signed in: the tour answers from sample figures; nothing reaches the server.
+  if (!authToken && !PUBLIC_API.test(path)) {
+    if (method !== 'GET') {
+      useTour.getState().ask()
+      throw new ApiError(401, 'SIGN_IN_REQUIRED', 'Sign in or create an account to use ShopStock.')
+    }
+    const sample = await tourAnswer(path)
+    if (!sample) throw new ApiError(401, 'SIGN_IN_REQUIRED', 'Sign in to see this.')
+    return { data: sample.data as T, meta: sample.meta }
+  }
+
   const isForm = body instanceof FormData
   // The version of the app on this phone (the developer sees who is up to date).
   const headers: Record<string, string> = { Accept: 'application/json', 'X-App-Build': CURRENT.built, 'X-App-Version': CURRENT.version, 'X-Device-Id': deviceId() }

@@ -1,5 +1,5 @@
 import { deviceCode } from '../lib/device'
-import { Contact, Smartphone, Rocket, BellRing, BookOpen, DatabaseBackup, Mail, Trash2, Users, HandCoins, QrCode, ChartNoAxesColumn, ChevronRight, Download, RefreshCw, ClipboardList, FileUp, History, KeyRound, LifeBuoy, LayoutGrid, LogOut, Package, Scale, Settings, type LucideIcon } from 'lucide-react'
+import { Contact, Smartphone, Rocket, BellRing, BookOpen, DatabaseBackup, Mail, Trash2, Users, HandCoins, QrCode, ChartNoAxesColumn, ChevronRight, Download, RefreshCw, ClipboardList, FileUp, History, KeyRound, LifeBuoy, LayoutGrid, LogIn, LogOut, Package, UserPlus, Scale, Settings, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { checkForUpdates, type CheckResult } from '../components/UpdatePrompt'
@@ -57,12 +57,19 @@ export default function More() {
         <TopBar title="More" back={false} />
         <div className="px-5">
           <div className="flex items-center gap-4 rounded-(--radius-card) bg-inverse p-5 text-white">
-            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-tangerine text-lg font-semibold">{user?.name.charAt(0)}</span>
-            <div className="min-w-0">
-              <p className="truncate text-lg font-semibold">{user?.name}</p>
-              <p className="truncate text-sm text-white/60">{user?.role_label} · {user?.email}</p>
-              {user?.phone && <p className="truncate text-sm text-white/60">{user.phone}</p>}
-            </div>
+            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-tangerine text-lg font-semibold">{user ? user.name.charAt(0) : '👀'}</span>
+            {user ? (
+              <div className="min-w-0">
+                <p className="truncate text-lg font-semibold">{user.name}</p>
+                <p className="truncate text-sm text-white/60">{user.role_label} · {user.email}</p>
+                {user.phone && <p className="truncate text-sm text-white/60">{user.phone}</p>}
+              </div>
+            ) : (
+              <div className="min-w-0">
+                <p className="truncate text-lg font-semibold">Guest</p>
+                <p className="text-sm leading-snug text-white/60">You are looking around with sample figures. Sign in to see your own shop.</p>
+              </div>
+            )}
           </div>
         </div>
       </FixedHead>
@@ -138,22 +145,44 @@ export default function More() {
               </button>
             </li>
           )}
-          <li>
-            <Link to="/change-password" className="tap flex items-center gap-3 px-5 py-4">
-              <KeyRound className="size-5" strokeWidth={1.75} />
-              <span className="flex-1">Change password</span>
-              <ChevronRight className="size-5 text-muted" />
-            </Link>
-          </li>
-          <li>
-            <button type="button" onClick={() => setLeaving(true)} className="tap flex w-full items-center gap-3 px-5 py-4 text-danger">
-              <LogOut className="size-5" strokeWidth={1.75} />
-              <span className="flex-1 text-left">Sign out</span>
-            </button>
-          </li>
+          {user ? (
+            <>
+              <li>
+                <Link to="/change-password" className="tap flex items-center gap-3 px-5 py-4">
+                  <KeyRound className="size-5" strokeWidth={1.75} />
+                  <span className="flex-1">Change password</span>
+                  <ChevronRight className="size-5 text-muted" />
+                </Link>
+              </li>
+              <li>
+                <button type="button" onClick={() => setLeaving(true)} className="tap flex w-full items-center gap-3 px-5 py-4 text-danger">
+                  <LogOut className="size-5" strokeWidth={1.75} />
+                  <span className="flex-1 text-left">Sign out</span>
+                </button>
+              </li>
+            </>
+          ) : (
+            <>
+              {/* Not signed in: nothing to sign out of — offer the way in instead. */}
+              <li>
+                <Link to="/login" className="tap flex items-center gap-3 px-5 py-4 font-medium">
+                  <LogIn className="size-5" strokeWidth={1.75} />
+                  <span className="flex-1">Sign in</span>
+                  <ChevronRight className="size-5 text-muted" />
+                </Link>
+              </li>
+              <li>
+                <Link to="/register" className="tap flex items-center gap-3 px-5 py-4 font-medium">
+                  <UserPlus className="size-5" strokeWidth={1.75} />
+                  <span className="flex-1">Create an account</span>
+                  <ChevronRight className="size-5 text-muted" />
+                </Link>
+              </li>
+            </>
+          )}
         </ul>
         <UpdateCheck />
-        <SignOutSheet open={leaving} onClose={() => setLeaving(false)} />
+        {user && <SignOutSheet open={leaving} onClose={() => setLeaving(false)} />}
         <EmailPrefsSheet open={emails} onClose={() => setEmails(false)} />
       </div>
     </>

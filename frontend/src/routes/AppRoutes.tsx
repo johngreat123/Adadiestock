@@ -33,6 +33,9 @@ import StockCount from '../pages/seller/StockCount'
 import SyncCenter from '../pages/seller/SyncCenter'
 import Support from '../pages/seller/Support'
 import { useAuthStore } from '../store/useAuthStore'
+import { TourMode } from '../components/TourMode'
+import { TOUR_PERMISSIONS } from '../lib/tour'
+import { useHideOnScroll } from '../lib/scrollChrome'
 
 /** Owner (and developer for support): Home · Stock · Items · Sales · More. */
 const SELLER_NAV: NavItem[] = [
@@ -47,7 +50,8 @@ const SELLER_NAV: NavItem[] = [
 function useVisibleNav(): NavItem[] {
   const user = useAuthStore((s) => s.user)
   const hidden = user?.hidden_tabs ?? []
-  return SELLER_NAV.filter((t) => !(t.key && hidden.includes(t.key)) && (!t.permission || (user?.permissions.includes(t.permission) ?? false)))
+  const perms = user ? user.permissions : TOUR_PERMISSIONS
+  return SELLER_NAV.filter((t) => !(t.key && hidden.includes(t.key)) && (!t.permission || perms.includes(t.permission)))
 }
 
 /** A hidden tab's screen sends the user to the first tab they can use. */
@@ -58,10 +62,10 @@ function Tab({ id, children }: { id: string; children: ReactNode }) {
   return <Navigate to={first.to} replace />
 }
 
-/** Requires a session; forces the password change after a reset. */
+/** Signed out: a tour of the app (look, no actions). Forces the password change after a reset. */
 function RequireAuth({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user)
-  if (!user) return <Navigate to="/login" replace />
+  if (!user) return <TourMode>{children}</TourMode>
   if (user.must_change_password) return <Navigate to="/change-password" replace />
   return children
 }
@@ -73,6 +77,7 @@ function Can({ permission, children }: { permission: string; children: ReactNode
 
 function Shell() {
   const nav = useVisibleNav()
+  useHideOnScroll()
   return (
     <div className="min-h-dvh pb-28">
       <Outlet />

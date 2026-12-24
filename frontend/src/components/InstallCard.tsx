@@ -8,7 +8,7 @@ export function InstallCard() {
   useEffect(() => onInstallChange(() => rerender((n) => n + 1)), [])
   if (isInstalled() || localStorage.getItem('shopstock-installed') === '1') return null
   return (
-    <button type="button" onClick={openInstallSheet}
+    <button data-tour-allow type="button" onClick={openInstallSheet}
       className="panel tap mb-4 flex w-full items-center gap-3 rounded-(--radius-card) bg-inverse p-4 text-left text-white shadow-soft">
       <img src="/icons/icon-192.png" alt="" className="size-12 shrink-0 rounded-[14px]" />
       <span className="min-w-0 flex-1">

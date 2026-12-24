@@ -171,7 +171,7 @@ export function UpdatePrompt() {
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-[65] mx-auto max-w-[600px] px-3 pb-[max(env(safe-area-inset-bottom),12px)]" role="alertdialog" aria-labelledby="update-title">
+    <div data-tour-allow className="fixed inset-x-0 bottom-0 z-[65] mx-auto max-w-[600px] px-3 pb-[max(env(safe-area-inset-bottom),12px)]" role="alertdialog" aria-labelledby="update-title">
       <div className="animate-rise rounded-[30px] bg-inverse p-5 text-white shadow-[0_20px_60px_rgb(28_28_28/0.35)]">
         <div className="flex items-center gap-3">
           <span className="grid size-12 shrink-0 place-items-center rounded-full bg-sun text-ink"><Sparkles className="size-6" /></span>

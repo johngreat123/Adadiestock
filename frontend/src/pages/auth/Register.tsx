@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, CircleCheck, CircleX, Eye, EyeOff, Loader2, Lock
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Field } from '../../components/Field'
+import { CloseToTour } from '../../components/CloseToTour'
 import { Logo } from '../../components/Logo'
 import { Skeleton } from '../../components/ui'
 import { useApi } from '../../hooks/useApi'
@@ -114,7 +115,10 @@ export default function Register() {
   return (
     <main className="safe-top mx-auto flex min-h-dvh max-w-[560px] flex-col px-6">
       <div className="flex h-12 items-center justify-between">
-        <Logo className="size-9" />
+        <div className="flex items-center gap-3">
+          <CloseToTour />
+          <Logo className="size-9" />
+        </div>
         <Link to="/login" className="tap flex items-center rounded-full bg-card px-4 text-[13px] font-medium shadow-soft">Sign in</Link>
       </div>
 

@@ -1,6 +1,7 @@
 import { ArrowRight, Eye, EyeOff, LifeBuoy, Loader2, Lock, Mail, Phone, ShieldAlert } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { CloseToTour } from '../../components/CloseToTour'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Field } from '../../components/Field'
 import { ForgotPasswordSheet } from '../../components/ForgotPasswordSheet'
@@ -57,7 +58,10 @@ export default function Login() {
     <main className="safe-top flex min-h-dvh flex-col overflow-x-hidden px-6">
       {/* Top bar: logo + help */}
       <div className="flex h-12 items-center justify-between">
-        <Logo className="size-9" />
+        <div className="flex items-center gap-3">
+          <CloseToTour />
+          <Logo className="size-9" />
+        </div>
         <button
           type="button"
           onClick={() => setHelpOpen(true)}

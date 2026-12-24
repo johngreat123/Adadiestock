@@ -1,5 +1,4 @@
-import { CalendarDays, ChevronDown } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { UserRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { HighDemandCard, LastReceivedCard, SalesCard, StockStatusCard } from '../../components/DashboardCards'
 import { InstallCard } from '../../components/InstallCard'
@@ -11,22 +10,15 @@ import { useApi } from '../../hooks/useApi'
 import { shop } from '../../services/shop'
 import { useAuthStore } from '../../store/useAuthStore'
 
-const PERIODS = [
-  { value: 'today', label: 'Today' },
-  { value: 'week', label: 'This Week' },
-  { value: 'month', label: 'This Month' },
-] as const
-
-type Period = (typeof PERIODS)[number]['value']
+/** Home always shows this month (today's figures are on the Sales card). */
+const PERIOD = 'month'
+const PERIOD_LABEL = 'This Month'
 
 /** Home: greeting, filter chips, Sales card, Stock Status donut, last goods received, low stock, high demand. */
 export default function Dashboard() {
   const user = useAuthStore((s) => s.user)
-  const firstName = user?.name.split(' ')[0] ?? ''
-  const [period, setPeriod] = useState<Period>('month')
-
-  const { data, error, loading, reload } = useApi(() => shop.dashboard({ period }), [period])
-  const periodLabel = PERIODS.find((p) => p.value === period)?.label ?? ''
+  const firstName = user?.name.split(' ')[0] ?? 'there'
+  const { data, error, loading, reload } = useApi(() => shop.dashboard({ period: PERIOD }), [])
 
   return (
     <div className="px-5">
@@ -38,7 +30,7 @@ export default function Dashboard() {
           <NotificationBell />
           <RefreshButton />
           <Link to="/more" aria-label="Account" className="grid size-11 place-items-center rounded-full bg-tangerine text-base font-semibold text-white ring-2 ring-white">
-            {firstName.charAt(0)}
+            {user ? firstName.charAt(0) : <UserRound className="size-5" aria-hidden />}
           </Link>
         </div>
       </div>
@@ -50,12 +42,6 @@ export default function Dashboard() {
         Dashboard
       </h1>
 
-      {/* Period filter (reference: "This Month ▾") */}
-      <div className="mt-3 flex gap-2.5">
-        <SelectChip icon={<CalendarDays className="size-[18px]" strokeWidth={1.75} />} label="Period"
-          value={period} onChange={(v) => setPeriod(v as Period)}
-          options={PERIODS.map((p) => ({ value: p.value, label: p.label }))} />
-      </div>
       </header>
 
       <InstallCard />
@@ -69,7 +55,7 @@ export default function Dashboard() {
         )}
         {data && (
           <>
-            <SalesCard sales={data.sales} periodLabel={periodLabel} />
+            <SalesCard sales={data.sales} periodLabel={PERIOD_LABEL} />
             <StockStatusCard stock={data.stock} />
             {data.last_receipt && <LastReceivedCard receipt={data.last_receipt} />}
             <Link to="/reports" className="flex h-14 items-center sm:col-span-2 justify-between rounded-full bg-inverse pl-6 pr-5 text-[16px] font-medium text-white">
@@ -113,22 +99,5 @@ export default function Dashboard() {
       )}
       <div className="h-6" />
     </div>
-  )
-}
-
-/** Pill-shaped native select (reliable, accessible, great on phones). */
-function SelectChip({ icon, label, value, onChange, options }: {
-  icon: ReactNode; label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]
-}) {
-  const current = options.find((o) => o.value === value)?.label ?? ''
-  return (
-    <label className="relative flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full bg-card px-4 shadow-soft">
-      {icon}
-      <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{current}</span>
-      <ChevronDown className="size-4 shrink-0" />
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0">
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-    </label>
   )
 }
