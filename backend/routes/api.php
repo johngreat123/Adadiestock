@@ -3,9 +3,17 @@
 use App\Http\Controllers\Api\V1\ActivityLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CategoryController;
+use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\DeveloperController;
+use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\GoodsReceiptController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\InviteController;
+use App\Http\Controllers\Api\V1\LeaseController;
+use App\Http\Controllers\Api\V1\MailController;
+use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProductImportController;
 use App\Http\Controllers\Api\V1\ReportController;
@@ -15,6 +23,9 @@ use App\Http\Controllers\Api\V1\SetupController;
 use App\Http\Controllers\Api\V1\StockAdjustmentController;
 use App\Http\Controllers\Api\V1\SystemController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Middleware\EnsureDatabaseUpToDate;
+use App\Support\ApiResponse;
+use App\Support\Release;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -30,35 +41,35 @@ Route::post('setup', [SetupController::class, 'run'])->middleware('throttle:sign
 // The update pop-up: make sure the new version's tables and columns exist
 // before the phone reloads. Says what was applied.
 Route::post('update/database', function () {
-    $r = \App\Http\Middleware\EnsureDatabaseUpToDate::update(force: true);
+    $r = EnsureDatabaseUpToDate::update(force: true);
 
-    return \App\Support\ApiResponse::ok(['ok' => $r['ok'], 'applied' => count($r['ran']), 'waiting' => count($r['pending']), 'error' => $r['ok'] ? null : ($r['error'] ?? null)]);
+    return ApiResponse::ok(['ok' => $r['ok'], 'applied' => count($r['ran']), 'waiting' => count($r['pending']), 'error' => $r['ok'] ? null : ($r['error'] ?? null)]);
 })->middleware('throttle:6,1')->name('update.database');
 // The version on the server and whether phones update by themselves.
 Route::get('release', function () {
-    $r = \App\Support\Release::current();
-    $s = \App\Support\Release::settings();
+    $r = Release::current();
+    $s = Release::settings();
 
-    return \App\Support\ApiResponse::ok(['version' => $r['version'] ?? null, 'built' => $r['built'] ?? null, 'auto_update' => $s['auto_update'], 'notes' => $s['notes']]);
+    return ApiResponse::ok(['version' => $r['version'] ?? null, 'built' => $r['built'] ?? null, 'auto_update' => $s['auto_update'], 'notes' => $s['notes']]);
 })->middleware('throttle:30,1')->name('release');
 // Someone opened a share link (counted; the code inside is encrypted).
-Route::post('invite/open', [\App\Http\Controllers\Api\V1\InviteController::class, 'opened'])->middleware('throttle:20,1')->name('invite.open');
+Route::post('invite/open', [InviteController::class, 'opened'])->middleware('throttle:20,1')->name('invite.open');
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('auth.login');
 // Forgot password: a code by email, then a new password.
-Route::post('auth/forgot', [\App\Http\Controllers\Api\V1\PasswordResetController::class, 'forgot'])->middleware('throttle:forgot')->name('auth.forgot');
-Route::post('auth/reset', [\App\Http\Controllers\Api\V1\PasswordResetController::class, 'reset'])->middleware('throttle:reset')->name('auth.reset');
+Route::post('auth/forgot', [PasswordResetController::class, 'forgot'])->middleware('throttle:forgot')->name('auth.forgot');
+Route::post('auth/reset', [PasswordResetController::class, 'reset'])->middleware('throttle:reset')->name('auth.reset');
 
 Route::middleware(['auth:sanctum', 'app.token', 'shop.open', 'password.changed', 'throttle:api'])->group(function () {
     Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');
 
     // Notifications: the bell list, mark read, and the live stream.
-    Route::get('notifications', [\App\Http\Controllers\Api\V1\NotificationController::class, 'index'])->name('notifications.index');
-    Route::post('notifications/read', [\App\Http\Controllers\Api\V1\NotificationController::class, 'read'])->name('notifications.read');
-    Route::post('notifications/clear', [\App\Http\Controllers\Api\V1\NotificationController::class, 'clear'])->middleware('throttle:30,1')->name('notifications.clear');
-    Route::get('notifications/stream', [\App\Http\Controllers\Api\V1\NotificationController::class, 'stream'])->name('notifications.stream');
+    Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('notifications/read', [NotificationController::class, 'read'])->name('notifications.read');
+    Route::post('notifications/clear', [NotificationController::class, 'clear'])->middleware('throttle:30,1')->name('notifications.clear');
+    Route::get('notifications/stream', [NotificationController::class, 'stream'])->name('notifications.stream');
     // My share link (encrypted) and its counts.
-    Route::get('invite', [\App\Http\Controllers\Api\V1\InviteController::class, 'show'])->name('invite.show');
-    Route::post('invite/shared', [\App\Http\Controllers\Api\V1\InviteController::class, 'shared'])->middleware('throttle:30,1')->name('invite.shared');
+    Route::get('invite', [InviteController::class, 'show'])->name('invite.show');
+    Route::post('invite/shared', [InviteController::class, 'shared'])->middleware('throttle:30,1')->name('invite.shared');
     Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
     Route::post('auth/change-password', [AuthController::class, 'changePassword'])->name('auth.change-password');
 
@@ -84,21 +95,23 @@ Route::middleware(['auth:sanctum', 'app.token', 'shop.open', 'password.changed',
     Route::post('system/backups', [SystemController::class, 'backup'])->middleware('throttle:5,1')->name('system.backups.store');
 
     // Email: personal choices and sending reports by email.
-    Route::get('me/email-prefs', [\App\Http\Controllers\Api\V1\MailController::class, 'prefs'])->name('me.email-prefs');
-    Route::put('me/email-prefs', [\App\Http\Controllers\Api\V1\MailController::class, 'updatePrefs'])->name('me.email-prefs.update');
-    Route::post('mail/export', [\App\Http\Controllers\Api\V1\MailController::class, 'export'])->middleware('throttle:10,10')->name('mail.export');
+    Route::get('me/email-prefs', [MailController::class, 'prefs'])->name('me.email-prefs');
+    Route::put('me/email-prefs', [MailController::class, 'updatePrefs'])->name('me.email-prefs.update');
+    Route::post('mail/export', [MailController::class, 'export'])->middleware('throttle:10,10')->name('mail.export');
     // Developer tools: shop overview, email settings, news, backup download, danger zone.
-    Route::get('system/shop', [\App\Http\Controllers\Api\V1\DeveloperController::class, 'shop'])->name('system.shop');
-    Route::get('system/mail', [\App\Http\Controllers\Api\V1\DeveloperController::class, 'mail'])->name('system.mail');
-    Route::put('system/mail', [\App\Http\Controllers\Api\V1\DeveloperController::class, 'updateMail'])->middleware('throttle:20,1')->name('system.mail.update');
-    Route::post('system/mail/test', [\App\Http\Controllers\Api\V1\DeveloperController::class, 'testMail'])->middleware('throttle:5,1')->name('system.mail.test');
-    Route::post('system/news', [\App\Http\Controllers\Api\V1\DeveloperController::class, 'news'])->middleware('throttle:5,10')->name('system.news');
-    Route::get('system/backups/{name}', [\App\Http\Controllers\Api\V1\DeveloperController::class, 'downloadBackup'])->middleware('throttle:10,1')->name('system.backups.download');
-    Route::get('system/release', [\App\Http\Controllers\Api\V1\DeveloperController::class, 'release'])->name('system.release');
-    Route::put('system/release', [\App\Http\Controllers\Api\V1\DeveloperController::class, 'updateRelease'])->middleware('throttle:20,1')->name('system.release.update');
-    Route::post('system/release/push', [\App\Http\Controllers\Api\V1\DeveloperController::class, 'pushUpdate'])->middleware('throttle:6,10')->name('system.release.push');
-    Route::post('system/release/refresh', [\App\Http\Controllers\Api\V1\DeveloperController::class, 'refreshEveryone'])->middleware('throttle:10,10')->name('system.release.refresh');
-    Route::post('system/danger', [\App\Http\Controllers\Api\V1\DeveloperController::class, 'danger'])->middleware('throttle:5,10')->name('system.danger');
+    Route::get('system/shop', [DeveloperController::class, 'shop'])->name('system.shop');
+    Route::get('system/mail', [DeveloperController::class, 'mail'])->name('system.mail');
+    Route::put('system/mail', [DeveloperController::class, 'updateMail'])->middleware('throttle:20,1')->name('system.mail.update');
+    Route::post('system/mail/check', [DeveloperController::class, 'checkMail'])->middleware('throttle:6,10')->name('system.mail.check');
+    Route::delete('system/mail', [DeveloperController::class, 'resetMail'])->middleware('throttle:10,10')->name('system.mail.reset');
+    Route::post('system/mail/test', [DeveloperController::class, 'testMail'])->middleware('throttle:5,1')->name('system.mail.test');
+    Route::post('system/news', [DeveloperController::class, 'news'])->middleware('throttle:5,10')->name('system.news');
+    Route::get('system/backups/{name}', [DeveloperController::class, 'downloadBackup'])->middleware('throttle:10,1')->name('system.backups.download');
+    Route::get('system/release', [DeveloperController::class, 'release'])->name('system.release');
+    Route::put('system/release', [DeveloperController::class, 'updateRelease'])->middleware('throttle:20,1')->name('system.release.update');
+    Route::post('system/release/push', [DeveloperController::class, 'pushUpdate'])->middleware('throttle:6,10')->name('system.release.push');
+    Route::post('system/release/refresh', [DeveloperController::class, 'refreshEveryone'])->middleware('throttle:10,10')->name('system.release.refresh');
+    Route::post('system/danger', [DeveloperController::class, 'danger'])->middleware('throttle:5,10')->name('system.danger');
 
     // Categories.
     Route::put('categories/reorder', [CategoryController::class, 'reorder'])->name('categories.reorder');
@@ -133,18 +146,18 @@ Route::middleware(['auth:sanctum', 'app.token', 'shop.open', 'password.changed',
 
     // Leases: goods taken now, paid in parts.
     // Devices: each phone registers itself; the developer sees them and messages one person or device.
-    Route::post('devices/register', [\App\Http\Controllers\Api\V1\DeviceController::class, 'register'])->middleware('throttle:20,1')->name('devices.register');
-    Route::get('system/devices', [\App\Http\Controllers\Api\V1\DeviceController::class, 'index'])->name('system.devices');
-    Route::delete('system/devices/{device}', [\App\Http\Controllers\Api\V1\DeviceController::class, 'destroy'])->whereNumber('device')->name('system.devices.destroy');
-    Route::post('system/messages', [\App\Http\Controllers\Api\V1\DeviceController::class, 'message'])->middleware('throttle:20,1')->name('system.messages');
+    Route::post('devices/register', [DeviceController::class, 'register'])->middleware('throttle:20,1')->name('devices.register');
+    Route::get('system/devices', [DeviceController::class, 'index'])->name('system.devices');
+    Route::delete('system/devices/{device}', [DeviceController::class, 'destroy'])->whereNumber('device')->name('system.devices.destroy');
+    Route::post('system/messages', [DeviceController::class, 'message'])->middleware('throttle:20,1')->name('system.messages');
     // Customers: from the name/phone on sales and credit sales.
-    Route::get('customers', [\App\Http\Controllers\Api\V1\CustomerController::class, 'index'])->name('customers.index');
-    Route::get('customers/history', [\App\Http\Controllers\Api\V1\CustomerController::class, 'show'])->name('customers.show');
-    Route::get('leases', [\App\Http\Controllers\Api\V1\LeaseController::class, 'index'])->name('leases.index');
-    Route::post('leases', [\App\Http\Controllers\Api\V1\LeaseController::class, 'store'])->middleware('throttle:60,1')->name('leases.store');
-    Route::get('leases/{lease}', [\App\Http\Controllers\Api\V1\LeaseController::class, 'show'])->whereNumber('lease')->name('leases.show');
-    Route::post('leases/{lease}/payments', [\App\Http\Controllers\Api\V1\LeaseController::class, 'pay'])->whereNumber('lease')->middleware('throttle:60,1')->name('leases.payments.store');
-    Route::put('leases/{lease}/schedule', [\App\Http\Controllers\Api\V1\LeaseController::class, 'schedule'])->whereNumber('lease')->name('leases.schedule');
+    Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
+    Route::get('customers/history', [CustomerController::class, 'show'])->name('customers.show');
+    Route::get('leases', [LeaseController::class, 'index'])->name('leases.index');
+    Route::post('leases', [LeaseController::class, 'store'])->middleware('throttle:60,1')->name('leases.store');
+    Route::get('leases/{lease}', [LeaseController::class, 'show'])->whereNumber('lease')->name('leases.show');
+    Route::post('leases/{lease}/payments', [LeaseController::class, 'pay'])->whereNumber('lease')->middleware('throttle:60,1')->name('leases.payments.store');
+    Route::put('leases/{lease}/schedule', [LeaseController::class, 'schedule'])->whereNumber('lease')->name('leases.schedule');
     // Stock adjustments and counts.
     Route::get('stock-adjustments', [StockAdjustmentController::class, 'index'])->name('stock-adjustments.index');
     Route::post('stock-adjustments', [StockAdjustmentController::class, 'store'])->name('stock-adjustments.store');

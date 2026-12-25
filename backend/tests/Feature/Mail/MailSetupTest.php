@@ -1,0 +1,80 @@
+<?php
+
+use App\Enums\Role;
+use App\Models\ActivityLog;
+use App\Models\MailLog;
+use App\Models\Setting;
+use App\Services\MailCenter;
+use App\Support\MailSettings;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Mail;
+
+beforeEach(fn () => config(['shopstock.mail' => ['host' => 'mail.server.example', 'port' => 465, 'encryption' => 'ssl', 'from_name' => 'Shop', 'account_address' => 'it@server.example', 'account_password' => 'from-env', 'info_address' => 'info@server.example', 'info_password' => 'from-env-2']]));
+
+it('trims pasted addresses and passwords, and says where each value comes from', function () {
+    actingAsRole(Role::Developer);
+    $this->putJson('/api/v1/system/mail', ['account_address' => ' it@shop.example ', 'account_password' => "  pa ss+/=\n"])->assertOk()
+        ->assertJsonPath('data.sources.account_address', 'saved')->assertJsonPath('data.sources.info_address', 'env')
+        ->assertJsonMissingPath('data.account_password');
+    expect(MailSettings::current()['account_address'])->toBe('it@shop.example')
+        ->and(MailSettings::current()['account_password'])->toBe('pa ss+/=')
+        ->and(Crypt::decryptString(Setting::get('mail')['account_password']))->toBe('pa ss+/=');
+});
+
+it('goes back to the server settings and keeps the email switches', function () {
+    actingAsRole(Role::Developer);
+    $this->putJson('/api/v1/system/mail', ['account_address' => 'it@shop.example', 'account_password' => 'saved-one', 'events' => ['welcome' => false]])->assertOk();
+    $this->deleteJson('/api/v1/system/mail')->assertOk()->assertJsonPath('data.sources.account_address', 'env')->assertJsonPath('data.events.welcome', false);
+    expect(MailSettings::current()['account_password'])->toBe('from-env');
+});
+
+it('checks a mailbox sign-in without sending, and explains a wrong password', function () {
+    actingAsRole(Role::Developer);
+    config(['shopstock.mail.host' => '']);
+    $this->postJson('/api/v1/system/mail/check', ['sender' => 'info'])->assertOk()->assertJsonPath('data.check.ok', false)
+        ->assertJsonPath('data.check.message', 'Not set up: fill in the mail server, the address and the password.');
+    expect(MailSettings::explain('Expected response code "235" but got code "535", with message "535 Incorrect authentication data".', 'it@server.example'))
+        ->toContain('password is wrong for it@server.example')->toContain('cPanel');
+});
+
+it('keeps a log of every email, with the mailbox it came from', function () {
+    Mail::fake();
+    $mail = app(MailCenter::class);
+    expect($mail->send('info', 'ama@shop.test', $mail->mail('Hello', 'Hi')->addFile('x', 'a.pdf', 'application/pdf')))->toBeNull();
+    $log = MailLog::query()->latest('id')->first();
+    expect($log->status)->toBe('sent')->and($log->sender)->toBe('info')->and($log->to)->toBe(['ama@shop.test'])->and($log->attachments)->toBe(1);
+
+    actingAsRole(Role::Developer);
+    $this->getJson('/api/v1/system/mail')->assertOk()->assertJsonPath('data.log.0.subject', 'Hello');
+});
+
+it('lets only the developer check or reset email', function () {
+    actingAsRole(Role::Seller);
+    $this->postJson('/api/v1/system/mail/check', ['sender' => 'info'])->assertForbidden();
+    $this->deleteJson('/api/v1/system/mail')->assertForbidden();
+});
+
+it('takes up the email settings that came in an uploaded update, once, then deletes the file', function () {
+    $path = base_path(MailSettings::SHIPPED);
+    $seal = fn (array $v) => file_put_contents($path, Crypt::encryptString(json_encode($v)));
+    try {
+        $seal(['host' => 'mail.shop.example', 'port' => 465, 'encryption' => 'ssl', 'account_address' => 'it@shop.example', 'account_password' => 'new-pass', 'info_address' => 'info@shop.example', 'info_password' => 'new-pass-2']);
+        expect(MailSettings::applyShipped())->toBeTrue()->and(is_file($path))->toBeFalse();
+        $c = MailSettings::current();
+        expect($c['host'])->toBe('mail.shop.example')->and($c['account_password'])->toBe('new-pass')->and($c['info_password'])->toBe('new-pass-2')
+            ->and(ActivityLog::query()->where('action', 'system.mail_updated')->exists())->toBeTrue();
+
+        // Changed in the app afterwards; the same upload again does not undo it.
+        MailSettings::save(['account_password' => 'typed-in-app'], null);
+        $seal(['host' => 'mail.shop.example', 'port' => 465, 'encryption' => 'ssl', 'account_address' => 'it@shop.example', 'account_password' => 'new-pass', 'info_address' => 'info@shop.example', 'info_password' => 'new-pass-2']);
+        MailSettings::applyShipped();
+        expect(MailSettings::current()['account_password'])->toBe('typed-in-app');
+
+        // Sealed with another key: ignored and removed.
+        file_put_contents($path, 'not-for-this-site');
+        expect(MailSettings::applyShipped())->toBeFalse()->and(is_file($path))->toBeFalse();
+        expect(MailSettings::applyShipped())->toBeNull();
+    } finally {
+        @unlink($path);
+    }
+});

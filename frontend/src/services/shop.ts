@@ -359,6 +359,10 @@ export const system = {
   mail: () => api.get<MailSettings>('/system/mail'),
   updateMail: (body: Partial<MailSettingsInput>) => api.put<MailSettings>('/system/mail', body),
   testMail: (to: string, sender: 'account' | 'info') => api.post<MailSettings>('/system/mail/test', { to, sender }),
+  /** Sign in to the mail server with one mailbox; sends nothing. */
+  checkMail: (sender: 'account' | 'info') => api.post<MailSettings & { check: MailCheck }>('/system/mail/check', { sender }),
+  /** Forget the email settings saved in the app (the server's own settings apply). */
+  resetMail: () => api.delete<MailSettings>('/system/mail'),
   news: (subject: string, body: string) => api.post<{ emails: number }>('/system/news', { subject, body }),
   release: () => api.get<ReleaseInfo>('/system/release'),
   updateRelease: (body: { auto_update?: boolean; notes?: string | null }) => api.put<ReleaseInfo>('/system/release', body),
@@ -396,9 +400,15 @@ export interface MailSettings extends Omit<MailSettingsInput, 'account_password'
   info_password_set: boolean
   ready: boolean
   event_labels: Record<string, string>
-  last_sent: { at: string; subject: string; via: string } | null
-  last_error: { at: string; subject: string; error: string } | null
+  last_sent: { at: string; subject: string; via: string; from?: string } | null
+  last_error: { at: string; subject: string; error: string; from?: string } | null
+  /** "saved" in the app, or "env" from the server's settings file. */
+  sources?: Record<string, 'saved' | 'env'>
+  /** The latest emails: sent or failed, and why. */
+  log?: { id: number; sender: string; from: string | null; to: string[]; subject: string; status: 'sent' | 'failed' | 'logged'; error: string | null; at: string | null }[]
 }
+
+export interface MailCheck { ok: boolean; sender: 'account' | 'info'; address: string; message: string; server: string | null }
 
 export type EmailFile = 'sales_pdf' | 'sales_csv' | 'stock_pdf' | 'stock_csv'
 export type EmailPrefs = { login_alert: boolean; news: boolean; stock: boolean }

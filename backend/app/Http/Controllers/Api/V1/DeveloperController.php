@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Models\MailLog;
 use App\Models\Product;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\AccountService;
 use App\Services\ActivityLogger;
@@ -41,7 +43,7 @@ class DeveloperController extends Controller
         $this->authorizeAdmin($request);
 
         return ApiResponse::ok([
-            'name' => (string) \App\Models\Setting::get('business_name'),
+            'name' => (string) Setting::get('business_name'),
             'owners' => User::query()->where('role', '!=', Role::Developer->value)->whereNull('removed_at')->orderBy('name')->get()
                 ->map(fn (User $u) => [
                     'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone,
@@ -87,6 +89,28 @@ class DeveloperController extends Controller
             'account_password_changed' => filled($data['account_password'] ?? null),
             'info_password_changed' => filled($data['info_password'] ?? null),
         ], actor: $request->user());
+
+        return ApiResponse::ok($this->mailState());
+    }
+
+    /** Sign in to the mail server with one mailbox; nothing is sent. */
+    public function checkMail(Request $request, ActivityLogger $logger): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+        $sender = $request->validate(['sender' => ['required', 'in:account,info']])['sender'];
+        $result = MailSettings::check($sender);
+        $logger->log('system.mail_checked', null, new: ['sender' => $sender, 'ok' => $result['ok']], actor: $request->user());
+
+        return ApiResponse::ok(['check' => $result] + $this->mailState());
+    }
+
+    /** Forget the settings saved in the app; the server's .env settings apply again. */
+    public function resetMail(Request $request, ActivityLogger $logger): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+        MailSettings::reset($request->user()->id);
+        Cache::forget(MailCenter::LAST_ERROR_KEY);
+        $logger->log('system.mail_reset', null, actor: $request->user());
 
         return ApiResponse::ok($this->mailState());
     }
@@ -333,6 +357,7 @@ class DeveloperController extends Controller
         return MailSettings::forScreen() + [
             'last_sent' => Cache::get(MailCenter::LAST_SENT_KEY),
             'last_error' => Cache::get(MailCenter::LAST_ERROR_KEY),
+            'log' => MailLog::query()->latest('id')->limit(15)->get()->map->toSummary()->values(),
         ];
     }
 

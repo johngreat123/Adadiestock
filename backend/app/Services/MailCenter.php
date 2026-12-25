@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Enums\Role;
 use App\Mail\ShopMail;
+use App\Models\MailLog;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\MailSettings;
@@ -104,7 +106,7 @@ class MailCenter
         if (! MailSettings::enabled('low_stock')) {
             return;
         }
-        $owners = User::query()->where('role', \App\Enums\Role::Seller->value)->where('is_active', true)->whereNull('removed_at')->get()
+        $owners = User::query()->where('role', Role::Seller->value)->where('is_active', true)->whereNull('removed_at')->get()
             ->filter(fn (User $u) => $u->wantsEmail('stock'));
         foreach ($owners as $owner) {
             $this->later('info', $owner->email, $this->mail(
@@ -190,7 +192,23 @@ class MailCenter
         if ($to === []) {
             return null;
         }
+        $error = $this->deliver($sender, $to, $mail);
+        // One mailbox refused (wrong password, blocked): try the other one before giving up.
+        $other = $sender === 'account' ? 'info' : 'account';
+        if ($error !== null && MailSettings::ready($other) && MailSettings::mailer($other)['address'] !== MailSettings::mailer($sender)['address']) {
+            if ($this->deliver($other, $to, $mail) === null) {
+                return null;
+            }
+        }
+
+        return $error;
+    }
+
+    /** @param list<string> $to */
+    private function deliver(string $sender, array $to, ShopMail $mail): ?string
+    {
         $setup = MailSettings::mailer($sender);
+        $mail->from = []; // from() adds; a retry must not carry two senders
         $mail->from($setup['address'], $setup['name']);
 
         try {
@@ -199,15 +217,34 @@ class MailCenter
             } else {
                 Mail::build($setup['config'])->to($to)->send($mail);
             }
-            Cache::put(self::LAST_SENT_KEY, ['at' => now()->toIso8601String(), 'subject' => $mail->subjectLine, 'via' => $setup['config']['transport']], now()->addDays(30));
+            Cache::put(self::LAST_SENT_KEY, ['at' => now()->toIso8601String(), 'subject' => $mail->subjectLine, 'via' => $setup['config']['transport'], 'from' => $setup['address']], now()->addDays(30));
+            $this->record($sender, $setup['address'], $to, $mail, $setup['config']['transport'] === 'smtp' || app()->environment('testing') ? 'sent' : 'logged');
 
             return null;
         } catch (Throwable $e) {
-            $error = $this->explain($e);
-            Log::warning('ShopStock email failed: '.$e->getMessage(), ['subject' => $mail->subjectLine]);
-            Cache::put(self::LAST_ERROR_KEY, ['at' => now()->toIso8601String(), 'subject' => $mail->subjectLine, 'error' => $error], now()->addDays(30));
+            $error = MailSettings::explain($e->getMessage(), $setup['address'], (string) ($setup['config']['host'] ?? ''), (int) ($setup['config']['port'] ?? 0));
+            Log::warning('ShopStock email failed: '.$e->getMessage(), ['subject' => $mail->subjectLine, 'from' => $setup['address']]);
+            Cache::put(self::LAST_ERROR_KEY, ['at' => now()->toIso8601String(), 'subject' => $mail->subjectLine, 'error' => $error, 'from' => $setup['address']], now()->addDays(30));
+            $this->record($sender, $setup['address'], $to, $mail, 'failed', $error);
 
             return $error;
+        }
+    }
+
+    /** @param list<string> $to */
+    private function record(string $sender, string $from, array $to, ShopMail $mail, string $status, ?string $error = null): void
+    {
+        try {
+            $log = MailLog::query()->create([
+                'sender' => $sender, 'from_address' => mb_substr($from, 0, 190), 'to' => array_slice($to, 0, 20),
+                'subject' => mb_substr($mail->subjectLine, 0, 200), 'status' => $status,
+                'error' => $error ? mb_substr($error, 0, 500) : null, 'attachments' => min(255, count($mail->files)),
+            ]);
+            if ($log->id % 100 === 0) {
+                MailLog::query()->where('created_at', '<', now()->subDays(MailLog::KEEP_DAYS))->delete();
+            }
+        } catch (Throwable) {
+            // The log never stops an email (e.g. before the table exists).
         }
     }
 
@@ -219,18 +256,6 @@ class MailCenter
         }
 
         return app()->environment('testing') || ! preg_match('/\.(test|invalid|example|localhost)$/i', $address);
-    }
-
-    private function explain(Throwable $e): string
-    {
-        $m = $e->getMessage();
-
-        return match (true) {
-            str_contains($m, '535') || stripos($m, 'authenticat') !== false => 'The mail server refused the email address or password.',
-            stripos($m, 'Connection could not be established') !== false || stripos($m, 'timed out') !== false => 'Could not reach the mail server. Check the server name and port.',
-            stripos($m, 'certificate') !== false || stripos($m, 'SSL') !== false => 'Secure connection failed. Try the other security option (SSL 465 / TLS 587).',
-            default => 'The email could not be sent. '.mb_substr($m, 0, 160),
-        };
     }
 
     private function first(User $user): string

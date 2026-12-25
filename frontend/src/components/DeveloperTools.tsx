@@ -1,11 +1,11 @@
-import { AlertTriangle, CheckCircle2, Clock, Laptop, MessageSquareText, Smartphone, Tablet, X, Download, Loader2, Mail, Megaphone, RefreshCw, Rocket, Send, Store, Trash2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, Eye, EyeOff, KeyRound, Laptop, MessageSquareText, Smartphone, Tablet, X, Download, Loader2, Mail, Megaphone, RefreshCw, Rocket, Send, Store, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BottomSheet } from './BottomSheet'
 import { Field } from './Field'
 import { useApi } from '../hooks/useApi'
 import { money, shortDate, time } from '../lib/format'
 import { ApiError } from '../services/api'
-import { system, type DangerAction, type MailSettings, type MailSettingsInput, type ReleaseInfo, type DeviceSummary } from '../services/shop'
+import { system, type DangerAction, type MailCheck, type MailSettings, type MailSettingsInput, type ReleaseInfo, type DeviceSummary } from '../services/shop'
 import { CURRENT, versionLabel } from '../lib/version'
 import { useAuthStore } from '../store/useAuthStore'
 
@@ -62,6 +62,14 @@ export function EmailSettingsCard() {
   const [busy, setBusy] = useState<string | null>(null)
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   const [testTo, setTestTo] = useState(me?.email ?? '')
+  const [checks, setChecks] = useState<Partial<Record<'account' | 'info', MailCheck>>>({})
+
+  async function check(sender: 'account' | 'info') {
+    setBusy('check-' + sender); setNote(null)
+    try { const r = await system.checkMail(sender); setChecks((c) => ({ ...c, [sender]: r.check })) }
+    catch (e) { setChecks((c) => ({ ...c, [sender]: { ok: false, sender, address: '', message: msg(e), server: null } })) }
+    finally { setBusy(null) }
+  }
 
   useEffect(() => {
     if (data) setForm({ host: data.host, port: data.port, encryption: data.encryption, from_name: data.from_name, account_address: data.account_address, account_password: '', info_address: data.info_address, info_password: '', events: data.events })
@@ -96,9 +104,12 @@ export function EmailSettingsCard() {
         </div>
         <Field label="Sender name" value={form.from_name} onChange={(e) => set('from_name', e.target.value)} />
         <Mailbox title="Account mailbox" hint="Welcome, sign-in alerts, password codes" address={form.account_address} isSet={data.account_password_set}
-          onAddress={(v) => set('account_address', v)} password={form.account_password} onPassword={(v) => set('account_password', v)} />
+          onAddress={(v) => set('account_address', v)} password={form.account_password} onPassword={(v) => set('account_password', v)}
+          fromServer={data.sources?.account_password === 'env'} result={checks.account} checking={busy === 'check-account'} onCheck={() => void check('account')} disabled={busy !== null} />
         <Mailbox title="Info mailbox" hint="Reports, exports and news" address={form.info_address} isSet={data.info_password_set}
-          onAddress={(v) => set('info_address', v)} password={form.info_password} onPassword={(v) => set('info_password', v)} />
+          onAddress={(v) => set('info_address', v)} password={form.info_password} onPassword={(v) => set('info_password', v)}
+          fromServer={data.sources?.info_password === 'env'} result={checks.info} checking={busy === 'check-info'} onCheck={() => void check('info')} disabled={busy !== null} />
+        <p className="-mt-1 px-1 text-[12px] text-muted">Save first, then “Check sign-in”: it signs in to the mail server without sending an email.</p>
 
         <div>
           <p className="mb-1 text-[13px] font-semibold">Automatic emails</p>
@@ -135,24 +146,69 @@ export function EmailSettingsCard() {
           <p className="mt-2 text-[12px] text-muted">Save first. A test sends a real email.</p>
         </div>
 
+        {data.sources && Object.values(data.sources).includes('saved') && (
+          <button type="button" disabled={busy !== null}
+            onClick={() => { if (confirm('Forget the email settings saved in the app and use the server\'s own settings?')) void act('reset', async () => { await system.resetMail(); setChecks({}) }, 'Now using the server\'s email settings.') }}
+            className="flex h-10 items-center justify-center gap-1.5 rounded-full border border-line text-[13px] font-medium disabled:opacity-60">
+            {busy === 'reset' ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Use the server's settings instead
+          </button>
+        )}
+
         {note && <p role="status" className={`rounded-2xl px-3 py-2 text-[13.5px] ${note.ok ? 'bg-leaf text-leaf-ink' : 'bg-danger-soft text-danger'}`}>{note.text}</p>}
         {data.last_error && <p className="text-[12.5px] text-danger">Last problem ({shortDate(data.last_error.at)} {time(data.last_error.at)}): {data.last_error.error}</p>}
+        {data.log && data.log.length > 0 && (
+          <div>
+            <p className="mb-1 text-[13px] font-semibold">Recent emails</p>
+            <ul className="divide-y divide-line text-[12.5px]">
+              {data.log.slice(0, 8).map((l) => (
+                <li key={l.id} className="py-2">
+                  <span className={`mr-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${l.status === 'sent' ? 'bg-leaf text-leaf-ink' : l.status === 'failed' ? 'bg-danger-soft text-danger' : 'bg-cream-deep'}`}>{l.status === 'logged' ? 'not sent' : l.status}</span>
+                  {l.subject} <span className="text-muted">· {l.at ? `${shortDate(l.at)} ${time(l.at)}` : ''} · to {l.to.join(', ')}</span>
+                  {l.error && <span className="mt-0.5 block text-danger">{l.error}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {data.last_sent && <p className="text-[12.5px] text-muted">Last email sent {shortDate(data.last_sent.at)} {time(data.last_sent.at)}: “{data.last_sent.subject}”{data.last_sent.via === 'log' ? ' (not really sent: email is not set up)' : ''}</p>}
       </div>
     </Card>
   )
 }
 
-function Mailbox({ title, hint, address, password, isSet, onAddress, onPassword }: { title: string; hint: string; address: string; password: string; isSet: boolean; onAddress: (v: string) => void; onPassword: (v: string) => void }) {
+function Mailbox({ title, hint, address, password, isSet, onAddress, onPassword, fromServer, result, checking, onCheck, disabled }: {
+  title: string; hint: string; address: string; password: string; isSet: boolean; onAddress: (v: string) => void; onPassword: (v: string) => void
+  fromServer?: boolean; result?: MailCheck; checking?: boolean; onCheck?: () => void; disabled?: boolean
+}) {
+  const [show, setShow] = useState(false)
   return (
     <div className="rounded-2xl bg-cream p-3">
       <p className="text-[14px] font-semibold">{title}</p>
       <p className="text-[12.5px] text-muted">{hint}</p>
       <input value={address} onChange={(e) => onAddress(e.target.value.trim())} type="email" placeholder="name@yourdomain.com" aria-label={`${title} address`}
+        autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email"
         className="mt-2 h-11 w-full rounded-full bg-card px-4 outline-none focus:ring-2 focus:ring-ink" />
-      <input value={password} onChange={(e) => onPassword(e.target.value)} type="password" autoComplete="new-password" aria-label={`${title} password`}
-        placeholder={isSet ? '•••••••• saved — type to change' : 'Mailbox password'}
-        className="mt-2 h-11 w-full rounded-full bg-card px-4 outline-none focus:ring-2 focus:ring-ink" />
+      <div className="relative mt-2">
+        {/* Phones must not change a pasted password: no capitals, no autocorrect. */}
+        <input value={password} onChange={(e) => onPassword(e.target.value)} type={show ? 'text' : 'password'} autoComplete="new-password" aria-label={`${title} password`}
+          autoCapitalize="none" autoCorrect="off" spellCheck={false}
+          placeholder={isSet ? `•••••••• saved${fromServer ? ' on the server' : ''} — type to change` : 'Mailbox password'}
+          className="h-11 w-full rounded-full bg-card pr-11 pl-4 font-mono text-[14px] outline-none focus:ring-2 focus:ring-ink" />
+        <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'} className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted">
+          {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        </button>
+      </div>
+      {onCheck && (
+        <button type="button" onClick={onCheck} disabled={disabled || !address}
+          className="mt-2 flex h-9 items-center gap-1.5 rounded-full bg-card px-3 text-[13px] font-medium disabled:opacity-60">
+          {checking ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />} Check sign-in
+        </button>
+      )}
+      {result && (
+        <p role="status" className={`mt-2 rounded-xl px-3 py-2 text-[12.5px] ${result.ok ? 'bg-leaf text-leaf-ink' : 'bg-danger-soft text-danger'}`}>
+          {result.message}{!result.ok && result.server && <span className="mt-1 block font-mono text-[11px] opacity-80">Server said: {result.server}</span>}
+        </p>
+      )}
     </div>
   )
 }

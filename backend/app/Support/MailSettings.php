@@ -2,9 +2,17 @@
 
 namespace App\Support;
 
+use App\Enums\Role;
 use App\Models\Setting;
+use App\Services\ActivityLogger;
+use App\Services\MailCenter;
+use App\Services\Notifier;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
+use Throwable;
 
 /**
  * Email settings: the SMTP server, two sender mailboxes and which automatic
@@ -15,6 +23,14 @@ use Illuminate\Support\Facades\Crypt;
 class MailSettings
 {
     public const SENDERS = ['account', 'info'];
+
+    /**
+     * Email settings that came inside an uploaded update, encrypted with the
+     * site's APP_KEY by deploy/seal-mail.php. Applied once, then deleted.
+     */
+    public const SHIPPED = 'bootstrap/mail-settings.enc';
+
+    private const SHIPPED_KEYS = ['host', 'port', 'encryption', 'from_name', 'account_address', 'account_password', 'info_address', 'info_password'];
 
     /** Automatic emails that can be switched off. */
     public const EVENTS = [
@@ -60,6 +76,7 @@ class MailSettings
         $c['info_password_set'] = $c['info_password'] !== '';
         unset($c['account_password'], $c['info_password']);
         $c['ready'] = self::ready('account') || self::ready('info');
+        $c['sources'] = self::sources();
         $c['event_labels'] = self::EVENTS;
 
         return $c;
@@ -75,18 +92,132 @@ class MailSettings
         $saved = (array) (Setting::get('mail') ?? []);
         foreach (['host', 'port', 'encryption', 'from_name', 'account_address', 'info_address'] as $key) {
             if (array_key_exists($key, $data)) {
-                $saved[$key] = $data[$key];
+                // Pasted values often carry spaces or a line break at the end.
+                $saved[$key] = is_string($data[$key]) ? trim($data[$key]) : $data[$key];
             }
         }
         foreach (['account_password', 'info_password'] as $key) {
-            if (filled($data[$key] ?? null)) {
-                $saved[$key] = Crypt::encryptString((string) $data[$key]);
+            $value = is_string($data[$key] ?? null) ? trim($data[$key], " \t\n\r\0\x0B") : null;
+            if (filled($value)) {
+                $saved[$key] = Crypt::encryptString($value);
             }
         }
         if (isset($data['events']) && is_array($data['events'])) {
             $saved['events'] = array_intersect_key(array_map('boolval', $data['events']), self::EVENTS);
         }
         Setting::put('mail', $saved, $userId);
+    }
+
+    /**
+     * Take up the email settings from an uploaded update (first request after
+     * the upload). The same settings are applied only once, so changes made
+     * in the app afterwards stay. Returns null when there is nothing to do.
+     */
+    public static function applyShipped(): ?bool
+    {
+        $path = base_path(self::SHIPPED);
+        if (! is_file($path)) {
+            return null;
+        }
+        try {
+            $json = Crypt::decryptString(trim((string) file_get_contents($path)));
+            $data = json_decode($json, true);
+            $hash = hash('sha256', $json);
+            if (is_array($data) && Setting::get('mail_shipped') !== $hash) {
+                $data = array_filter(array_intersect_key($data, array_flip(self::SHIPPED_KEYS)), fn ($v) => $v !== null && $v !== '');
+                self::save($data, null);
+                Setting::put('mail_shipped', $hash, null);
+                Cache::forget(MailCenter::LAST_ERROR_KEY);
+                app(ActivityLogger::class)->log('system.mail_updated', null, new: [
+                    'from' => 'upload', 'host' => $data['host'] ?? null,
+                    'account_address' => $data['account_address'] ?? null, 'info_address' => $data['info_address'] ?? null,
+                    'account_password_changed' => isset($data['account_password']), 'info_password_changed' => isset($data['info_password']),
+                ]);
+            }
+            @unlink($path);
+
+            return true;
+        } catch (DecryptException) {
+            // Sealed with another APP_KEY: say so once, then drop the file.
+            Log::warning('Email settings in the upload could not be read: APP_KEY differs from deploy/hosting.env.');
+            try {
+                app(Notifier::class)->send('system.mail_update_failed', 'Email settings in the update were not applied', 'They were sealed with a different APP_KEY. Set the mailboxes in Email settings instead.', '/support', [Role::Developer]);
+            } catch (Throwable) {
+            }
+            @unlink($path);
+
+            return false;
+        } catch (Throwable $e) {
+            report($e); // e.g. the settings table is not there yet: try again next request
+
+            return false;
+        }
+    }
+
+    /** Forget what was saved in the app, so the server's .env settings apply again. */
+    public static function reset(?int $userId): void
+    {
+        $saved = (array) (Setting::get('mail') ?? []);
+        Setting::put('mail', isset($saved['events']) ? ['events' => $saved['events']] : [], $userId);
+    }
+
+    /** Where each value comes from: "saved" in the app, or the server's "env". @return array<string, string> */
+    public static function sources(): array
+    {
+        $saved = (array) (Setting::get('mail') ?? []);
+        $out = [];
+        foreach (['host', 'port', 'encryption', 'from_name', 'account_address', 'account_password', 'info_address', 'info_password'] as $key) {
+            $out[$key] = filled($saved[$key] ?? null) ? 'saved' : 'env';
+        }
+
+        return $out;
+    }
+
+    /**
+     * Sign in to the mail server with one mailbox, without sending anything.
+     *
+     * @return array{ok: bool, sender: string, address: string, message: string, server: string|null}
+     */
+    public static function check(string $sender): array
+    {
+        $c = self::current();
+        $address = $c[$sender.'_address'];
+        $out = fn (bool $ok, string $message, ?string $server = null) => ['ok' => $ok, 'sender' => $sender, 'address' => $address, 'message' => $message, 'server' => $server];
+        if ($c['host'] === '' || $address === '' || $c[$sender.'_password'] === '') {
+            return $out(false, 'Not set up: fill in the mail server, the address and the password.');
+        }
+        $transport = new EsmtpTransport($c['host'], $c['port'], $c['encryption'] === 'ssl');
+        if ($c['encryption'] === 'none') {
+            $transport->setAutoTls(false);
+        }
+        $transport->setUsername($address);
+        $transport->setPassword($c[$sender.'_password']);
+        $transport->getStream()->setTimeout(15);
+        try {
+            $transport->start();
+            $transport->stop();
+
+            return $out(true, "Signed in to {$c['host']} as {$address}. Email from this mailbox will work.");
+        } catch (Throwable $e) {
+            $raw = preg_replace('/\s+/', ' ', $e->getMessage()) ?? '';
+            preg_match('/"(5\d\d [^"]+)"/', $raw, $m);
+
+            return $out(false, self::explain($raw, $address, $c['host'], $c['port']), $m[1] ?? mb_substr($raw, 0, 200));
+        }
+    }
+
+    /** A mail server's error in words the developer can act on. */
+    public static function explain(string $error, string $address = '', string $host = '', int $port = 0): string
+    {
+        $who = $address !== '' ? " for {$address}" : '';
+
+        return match (true) {
+            str_contains($error, '535') || stripos($error, 'authenticat') !== false => "The mail server says the password is wrong{$who}. In cPanel → Email Accounts → Manage, set a new password for this mailbox, then type that same password here (not a copied code or key).",
+            stripos($error, 'Connection could not be established') !== false || stripos($error, 'timed out') !== false || stripos($error, 'Connection refused') !== false => "Could not reach {$host} on port {$port}. Check the server name, and try port 465 with SSL or 587 with TLS.",
+            stripos($error, 'certificate') !== false || stripos($error, 'SSL') !== false => 'Secure connection failed. Try the other security option (SSL 465 / TLS 587).',
+            str_contains($error, '550') || str_contains($error, '553') => "The mail server would not send from {$address}. The \"from\" address must be this same mailbox.",
+            default => 'The email could not be sent. '.mb_substr($error, 0, 160),
+        };
     }
 
     public static function ready(string $sender): bool
