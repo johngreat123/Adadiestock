@@ -22,3 +22,6 @@ node_modules/
 *.log
 .idea/
 .vscode/
+
+# Email settings sealed for an upload (never in git)
+backend/bootstrap/mail-settings.enc

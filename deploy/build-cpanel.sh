@@ -43,6 +43,13 @@ echo "▸ Installing PHP packages (production only)…"
   && composer dump-autoload --optimize --no-dev --quiet --no-scripts )
 rm -f "$STAGE/backend/bootstrap/cache/"*.php
 
+# Email settings from hosting.env, sealed with the site's APP_KEY: the server
+# takes them up on the first request after the upload, then deletes the file.
+if [ -n "${MAIL_HOST:-}" ]; then
+  echo "▸ Email settings (encrypted for the server)…"
+  php "$ROOT/deploy/seal-mail.php" - "$STAGE/backend/bootstrap/mail-settings.enc"
+fi
+
 if [ "$MODE" = "install" ]; then
   # Empty storage tree (Laravel needs it writable).
   for d in app/private app/backups framework/cache/data framework/sessions framework/views logs; do

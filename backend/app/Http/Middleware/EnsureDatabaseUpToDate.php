@@ -2,8 +2,13 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Device;
+use App\Services\ActivityLogger;
 use App\Services\BackupService;
+use App\Support\MailSettings;
+use App\Support\Release;
 use Closure;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -30,7 +35,8 @@ class EnsureDatabaseUpToDate
     {
         if (! app()->environment('testing') && ! app()->runningInConsole()) {
             self::update();
-            \App\Support\Release::announceIfNew();
+            MailSettings::applyShipped();
+            Release::announceIfNew();
         }
 
         $response = $next($request);
@@ -39,7 +45,7 @@ class EnsureDatabaseUpToDate
         $uid = $request->header('X-Device-Id');
         if (is_string($uid) && $uid !== '' && ($who = $request->user()) !== null && Cache::add('shopstock:device-seen:'.md5($uid), 1, 300)) {
             try {
-                \App\Models\Device::query()->where('uid', strtolower($uid))
+                Device::query()->where('uid', strtolower($uid))
                     ->update(['last_seen_at' => now(), 'user_id' => $who->id, 'ip' => $request->ip()]);
             } catch (Throwable $e) {
                 report($e);
@@ -50,7 +56,7 @@ class EnsureDatabaseUpToDate
         $built = $request->header('X-App-Build');
         if (is_string($built) && $built !== '' && ($user = $request->user()) !== null) {
             try {
-                \App\Support\Release::seen($user, $built, (string) $request->header('X-App-Version', ''));
+                Release::seen($user, $built, (string) $request->header('X-App-Version', ''));
             } catch (Throwable $e) {
                 report($e);
             }
@@ -93,8 +99,8 @@ class EnsureDatabaseUpToDate
                         Log::warning('Backup before automatic database update failed: '.$e->getMessage());
                     }
                     Artisan::call('migrate', ['--force' => true]);
-                    (new \Database\Seeders\RolesAndPermissionsSeeder)->run();
-                    app(\App\Services\ActivityLogger::class)->log('system.auto_migrated', null, new: ['ran' => $pending]);
+                    (new RolesAndPermissionsSeeder)->run();
+                    app(ActivityLogger::class)->log('system.auto_migrated', null, new: ['ran' => $pending]);
                 }
                 $left = self::pending($files);
                 if ($left === []) {
