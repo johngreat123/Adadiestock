@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { onRefresh } from '../lib/refresh'
+import { onLive, onRefresh } from '../lib/refresh'
 import { ApiError } from '../services/api'
 
 interface ApiState<T> {
@@ -24,15 +24,17 @@ export function useApi<T>(load: () => Promise<T>, deps: unknown[] = []): ApiStat
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const run = useCallback(load, deps)
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (quiet = false) => {
     const id = ++requestId.current
-    setLoading(true)
-    setError(null)
+    if (!quiet) {
+      setLoading(true)
+      setError(null)
+    }
     try {
       const result = await run()
-      if (id === requestId.current) setData(result)
+      if (id === requestId.current) { setData(result); if (quiet) setError(null) }
     } catch (e) {
-      if (id === requestId.current) setError(e instanceof ApiError ? e : new ApiError(0, 'UNKNOWN', 'Something went wrong.'))
+      if (id === requestId.current && !quiet) setError(e instanceof ApiError ? e : new ApiError(0, 'UNKNOWN', 'Something went wrong.'))
     } finally {
       if (id === requestId.current) setLoading(false)
     }
@@ -44,8 +46,10 @@ export function useApi<T>(load: () => Promise<T>, deps: unknown[] = []): ApiStat
 
   // The refresh button reloads every screen's data in place.
   useEffect(() => onRefresh(() => void reload()), [reload])
+  // A live event from the shop: reload quietly in place.
+  useEffect(() => onLive(() => void reload(true)), [reload])
 
-  return { data, error, loading, reload, setData }
+  return { data, error, loading, reload: () => reload(), setData }
 }
 
 /** Debounce a fast-changing value (search input). */

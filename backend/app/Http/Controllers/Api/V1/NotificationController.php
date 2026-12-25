@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\AppNotification;
 use App\Models\Device;
 use App\Support\ApiResponse;
+use App\Support\LiveEvents;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -60,6 +62,11 @@ class NotificationController extends Controller
      * Server-sent events. Each connection stays open for a short while
      * (shared hosting has few PHP workers), then the phone reconnects and
      * carries on from the last id it saw, so nothing is missed.
+     *
+     * Events: notification + unread (the bell); activity (every shop action
+     * as it happens; ?activity=<last id> resumes); maintenance (sent first,
+     * then whenever it switches for this person); account (permissions,
+     * buttons, tabs or blocks changed: reload "who am I").
      */
     public function stream(Request $request): StreamedResponse
     {
@@ -67,8 +74,11 @@ class NotificationController extends Controller
         $device = Device::fromRequest($request)?->id;
         $after = (int) ($request->header('Last-Event-ID') ?: $request->query('after', 0));
         $seconds = $request->boolean('once') ? 0 : (int) config('shopstock.notifications.stream_seconds', 25);
+        $viewer = $request->user();
+        $activityAfter = $request->filled('activity') ? max(0, (int) $request->query('activity')) : LiveEvents::latestId();
+        $known = $request->query('account'); // the fingerprint the phone already has
 
-        return response()->stream(function () use ($userId, $device, $after, $seconds) {
+        return response()->stream(function () use ($userId, $device, $after, $seconds, $viewer, $activityAfter, $known) {
             @set_time_limit($seconds + 20);
             // Send each event at once instead of holding it in PHP's buffer.
             if (! app()->runningUnitTests()) {
@@ -78,7 +88,25 @@ class NotificationController extends Controller
             }
             echo "retry: 3000\n\n";
             $deadline = microtime(true) + $seconds;
+            $maintenance = false; // not sent yet
             do {
+                $state = LiveEvents::state($userId);
+                if ($maintenance === false || $state['maintenance'] != $maintenance) {
+                    echo 'event: maintenance'."\ndata: ".json_encode($state['maintenance'], JSON_UNESCAPED_SLASHES)."\n\n";
+                    $maintenance = $state['maintenance'];
+                }
+                if ($state['account'] !== $known) {
+                    echo "event: account\ndata: ".json_encode(['v' => $state['account'], 'active' => $state['active']])."\n\n";
+                    $known = $state['account'];
+                }
+                if (! $state['active']) {
+                    @flush();
+                    break; // Blocked or removed: the phone reloads and is signed out.
+                }
+                foreach (LiveEvents::activity($activityAfter, $viewer) as $a) {
+                    echo "event: activity\ndata: ".json_encode($a, JSON_UNESCAPED_SLASHES)."\n\n";
+                }
+
                 $rows = $this->mine($userId, $device)->where('id', '>', $after)->orderBy('id')->limit(50)->get();
                 foreach ($rows as $n) {
                     echo "id: {$n->id}\nevent: notification\ndata: ".json_encode($n->toPayload(), JSON_UNESCAPED_SLASHES)."\n\n";
@@ -107,9 +135,9 @@ class NotificationController extends Controller
     /**
      * This person's notifications; a message sent to one device shows only there.
      *
-     * @return \Illuminate\Database\Eloquent\Builder<AppNotification>
+     * @return Builder<AppNotification>
      */
-    private function mine(int $userId, ?int $device): \Illuminate\Database\Eloquent\Builder
+    private function mine(int $userId, ?int $device): Builder
     {
         return AppNotification::query()->where('user_id', $userId)
             ->where(fn ($q) => $device === null ? $q->whereNull('device_id') : $q->whereNull('device_id')->orWhere('device_id', $device));

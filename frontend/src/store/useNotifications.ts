@@ -45,6 +45,52 @@ function refreshEverything() {
 let controller: AbortController | null = null
 let running = false
 let lastId = 0
+let lastActivity: number | null = null
+let account: string | null = null
+let liveTimer: ReturnType<typeof setTimeout> | null = null
+let catalogueDue = false
+
+/** Activity that changes stock or prices: the saved product list is updated too. */
+const STOCK_ACTIONS = ['sale.', 'goods.', 'stock.', 'product.', 'category.', 'return.', 'price.']
+
+export interface LiveActivity { id: number; action: string; subject: { type: string; id: number } | null; mine: boolean; at: string | null }
+/** Fired on window for every shop activity, detail = LiveActivity. */
+export const ACTIVITY_EVENT = 'shopstock:activity'
+
+/** Many events at once (a busy minute) become one quiet reload. */
+function onActivity(a: LiveActivity) {
+  lastActivity = Math.max(lastActivity ?? 0, a.id)
+  window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT, { detail: a }))
+  if (STOCK_ACTIONS.some((p) => a.action.startsWith(p))) catalogueDue = true
+  if (a.action.startsWith('system.')) void import('./useAuthStore').then(({ useAuthStore }) => useAuthStore.getState().refreshMe()).catch(() => undefined)
+  if (liveTimer) return
+  liveTimer = setTimeout(() => {
+    liveTimer = null
+    void import('../lib/refresh').then(({ liveRefresh }) => liveRefresh()).catch(() => undefined)
+    if (catalogueDue) {
+      catalogueDue = false
+      void import('../services/syncManager').then(({ refreshCatalogue }) => refreshCatalogue()).catch(() => undefined)
+    }
+  }, 1200)
+}
+
+/** Maintenance switched on or off for this person: the "Back soon" screen follows at once. */
+function onMaintenance(info: { message: string; until: string | null } | null) {
+  void import('./useAuthStore').then(({ useAuthStore }) => {
+    const user = useAuthStore.getState().user
+    if (!user) return
+    const was = !!user.maintenance
+    useAuthStore.setState({ user: { ...user, maintenance: info ? { message: info.message, until: info.until ?? null } : null } })
+    if (was && !info) refreshEverything() // open again: fetch what changed meanwhile
+  }).catch(() => undefined)
+}
+
+/** The person's account changed (blocked, buttons, tabs, role): reload "who am I". */
+function onAccount(d: { v: string; active: boolean }) {
+  const changed = account !== null && account !== d.v
+  account = d.v
+  if (changed || !d.active) void import('./useAuthStore').then(({ useAuthStore }) => useAuthStore.getState().refreshMe()).catch(() => undefined)
+}
 
 /**
  * Notifications: the bell list plus a live connection (server-sent events
@@ -70,7 +116,10 @@ export const useNotifications = create<NotesState>()((set, get) => {
     const token = currentToken()
     if (!token) throw new Error('signed out')
     controller = new AbortController()
-    const r = await fetch(`${apiBase}/notifications/stream?after=${lastId}`, {
+    const q = new URLSearchParams({ after: String(lastId) })
+    if (lastActivity !== null) q.set('activity', String(lastActivity))
+    if (account !== null) q.set('account', account)
+    const r = await fetch(`${apiBase}/notifications/stream?${q.toString()}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream', 'Last-Event-ID': String(lastId), 'X-App-Build': CURRENT.built, 'X-App-Version': CURRENT.version, 'X-Device-Id': deviceId() },
       signal: controller.signal,
       cache: 'no-store',
@@ -96,6 +145,11 @@ export const useNotifications = create<NotesState>()((set, get) => {
         }
         if (event === 'notification' && data) receive(JSON.parse(data) as AppNote)
         if (event === 'unread' && data) set({ unread: Number(data) || 0 })
+        try {
+          if (event === 'activity' && data) onActivity(JSON.parse(data) as LiveActivity)
+          if (event === 'maintenance' && data) onMaintenance(JSON.parse(data) as { message: string; until: string | null } | null)
+          if (event === 'account' && data) onAccount(JSON.parse(data) as { v: string; active: boolean })
+        } catch { /* a bad line never stops the stream */ }
       }
     }
   }
@@ -175,6 +229,8 @@ export const useNotifications = create<NotesState>()((set, get) => {
       running = false
       controller?.abort()
       lastId = 0
+      lastActivity = null
+      account = null
       set({ items: [], unread: 0, toast: null, connected: false })
     },
   }

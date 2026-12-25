@@ -12,3 +12,18 @@ export function onRefresh(cb: () => void): () => void {
 export function refreshData(): void {
   window.dispatchEvent(new Event(REFRESH_EVENT))
 }
+
+/**
+ * Something happened in the shop (a sale, stock received, a price changed):
+ * screens reload quietly, with no spinner, keeping what they show if it fails.
+ */
+export const LIVE_EVENT = 'shopstock:live'
+
+export function onLive(cb: () => void): () => void {
+  window.addEventListener(LIVE_EVENT, cb)
+  return () => window.removeEventListener(LIVE_EVENT, cb)
+}
+
+export function liveRefresh(): void {
+  window.dispatchEvent(new Event(LIVE_EVENT))
+}
