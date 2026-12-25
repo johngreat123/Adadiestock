@@ -3,10 +3,10 @@
 use App\Enums\Role;
 use App\Models\ActivityLog;
 use App\Models\MailLog;
-use App\Models\Setting;
 use App\Services\MailCenter;
 use App\Support\MailSettings;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 beforeEach(fn () => config(['shopstock.mail' => ['host' => 'mail.server.example', 'port' => 465, 'encryption' => 'ssl', 'from_name' => 'Shop', 'account_address' => 'it@server.example', 'account_password' => 'from-env', 'info_address' => 'info@server.example', 'info_password' => 'from-env-2']]));
@@ -18,7 +18,7 @@ it('trims pasted addresses and passwords, and says where each value comes from',
         ->assertJsonMissingPath('data.account_password');
     expect(MailSettings::current()['account_address'])->toBe('it@shop.example')
         ->and(MailSettings::current()['account_password'])->toBe('pa ss+/=')
-        ->and(Crypt::decryptString(Setting::get('mail')['account_password']))->toBe('pa ss+/=');
+        ->and(Crypt::decryptString(DB::table('mail_settings')->value('account_password')))->toBe('pa ss+/=');
 });
 
 it('goes back to the server settings and keeps the email switches', function () {
@@ -77,4 +77,12 @@ it('takes up the email settings that came in an uploaded update, once, then dele
     } finally {
         @unlink($path);
     }
+});
+
+it('takes a password typed straight into the table and encrypts it on first use', function () {
+    DB::table('mail_settings')->updateOrInsert(['id' => 1], ['info_address' => 'info@shop.example', 'info_password' => "  typed-in-phpmyadmin \n"]);
+    expect(MailSettings::current()['info_password'])->toBe('typed-in-phpmyadmin');
+    $stored = DB::table('mail_settings')->value('info_password');
+    expect($stored)->not->toContain('typed-in-phpmyadmin')->and(Crypt::decryptString($stored))->toBe('typed-in-phpmyadmin');
+    expect(MailSettings::current()['info_password'])->toBe('typed-in-phpmyadmin');
 });

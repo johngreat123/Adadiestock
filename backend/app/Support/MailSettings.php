@@ -10,7 +10,9 @@ use App\Services\Notifier;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Throwable;
 
@@ -47,7 +49,7 @@ class MailSettings
     public static function current(): array
     {
         $env = (array) config('shopstock.mail');
-        $saved = (array) (Setting::get('mail') ?? []);
+        $saved = self::saved();
 
         $pick = fn (string $key, mixed $default = null) => filled($saved[$key] ?? null) ? $saved[$key] : ($env[$key] ?? $default);
 
@@ -57,9 +59,9 @@ class MailSettings
             'encryption' => in_array($pick('encryption'), ['ssl', 'tls', 'none'], true) ? $pick('encryption') : 'ssl',
             'from_name' => (string) $pick('from_name', 'ShopStock'),
             'account_address' => (string) $pick('account_address', ''),
-            'account_password' => self::secret($saved['account_password'] ?? null) ?? (string) ($env['account_password'] ?? ''),
+            'account_password' => self::secret($saved['account_password'] ?? null, 'account_password') ?? (string) ($env['account_password'] ?? ''),
             'info_address' => (string) $pick('info_address', ''),
-            'info_password' => self::secret($saved['info_password'] ?? null) ?? (string) ($env['info_password'] ?? ''),
+            'info_password' => self::secret($saved['info_password'] ?? null, 'info_password') ?? (string) ($env['info_password'] ?? ''),
             'events' => array_merge(array_fill_keys(array_keys(self::EVENTS), true), (array) ($saved['events'] ?? [])),
         ];
     }
@@ -89,7 +91,7 @@ class MailSettings
      */
     public static function save(array $data, ?int $userId): void
     {
-        $saved = (array) (Setting::get('mail') ?? []);
+        $saved = self::saved();
         foreach (['host', 'port', 'encryption', 'from_name', 'account_address', 'info_address'] as $key) {
             if (array_key_exists($key, $data)) {
                 // Pasted values often carry spaces or a line break at the end.
@@ -105,7 +107,7 @@ class MailSettings
         if (isset($data['events']) && is_array($data['events'])) {
             $saved['events'] = array_intersect_key(array_map('boolval', $data['events']), self::EVENTS);
         }
-        Setting::put('mail', $saved, $userId);
+        self::store($saved, $userId);
     }
 
     /**
@@ -157,14 +159,14 @@ class MailSettings
     /** Forget what was saved in the app, so the server's .env settings apply again. */
     public static function reset(?int $userId): void
     {
-        $saved = (array) (Setting::get('mail') ?? []);
-        Setting::put('mail', isset($saved['events']) ? ['events' => $saved['events']] : [], $userId);
+        $saved = self::saved();
+        self::store(isset($saved['events']) ? ['events' => $saved['events']] : [], $userId);
     }
 
     /** Where each value comes from: "saved" in the app, or the server's "env". @return array<string, string> */
     public static function sources(): array
     {
-        $saved = (array) (Setting::get('mail') ?? []);
+        $saved = self::saved();
         $out = [];
         foreach (['host', 'port', 'encryption', 'from_name', 'account_address', 'account_password', 'info_address', 'info_password'] as $key) {
             $out[$key] = filled($saved[$key] ?? null) ? 'saved' : 'env';
@@ -268,7 +270,59 @@ class MailSettings
         ];
     }
 
-    private static function secret(mixed $value): ?string
+    public const COLUMNS = ['host', 'port', 'encryption', 'from_name', 'account_address', 'account_password', 'info_address', 'info_password'];
+
+    /**
+     * What is saved (table mail_settings, row 1; empty columns left out).
+     * Before that table exists: the old settings → mail value.
+     *
+     * @return array<string, mixed>
+     */
+    private static function saved(): array
+    {
+        if (! self::hasTable()) {
+            return (array) (Setting::get('mail') ?? []);
+        }
+        $r = DB::table('mail_settings')->where('id', 1)->first();
+        $out = [];
+        foreach (self::COLUMNS as $c) {
+            if ($r && $r->{$c} !== null && $r->{$c} !== '') {
+                $out[$c] = $c === 'port' ? (int) $r->{$c} : $r->{$c};
+            }
+        }
+        if ($r && $r->events) {
+            $out['events'] = (array) json_decode((string) $r->events, true);
+        }
+
+        return $out;
+    }
+
+    /** @param array<string, mixed> $saved */
+    private static function store(array $saved, ?int $userId): void
+    {
+        if (! self::hasTable()) {
+            Setting::put('mail', $saved, $userId);
+
+            return;
+        }
+        $values = ['events' => isset($saved['events']) ? json_encode($saved['events']) : null, 'updated_by' => $userId, 'updated_at' => now()];
+        foreach (self::COLUMNS as $c) {
+            $values[$c] = $saved[$c] ?? null;
+        }
+        DB::table('mail_settings')->updateOrInsert(['id' => 1], $values);
+    }
+
+    private static function hasTable(): bool
+    {
+        return Schema::hasTable('mail_settings');
+    }
+
+    /**
+     * A saved password, decrypted. One typed straight into the column (e.g.
+     * in phpMyAdmin) is plain text: it is used as it is and encrypted in
+     * place, so it does not stay readable in the database.
+     */
+    private static function secret(mixed $value, string $column): ?string
     {
         if (! is_string($value) || $value === '') {
             return null;
@@ -276,7 +330,28 @@ class MailSettings
         try {
             return Crypt::decryptString($value);
         } catch (DecryptException) {
-            return null; // APP_KEY changed: the developer types it again
+            if (self::looksSealed($value)) {
+                return null; // Sealed with another APP_KEY: type it again.
+            }
+            $plain = trim($value);
+            if (self::hasTable()) {
+                try {
+                    DB::table('mail_settings')->where('id', 1)->where($column, $value)->update([$column => Crypt::encryptString($plain), 'updated_at' => now()]);
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            }
+
+            return $plain;
         }
+    }
+
+    /** Laravel's encrypted text: base64 of {"iv":…,"value":…,"mac":…}. */
+    private static function looksSealed(string $value): bool
+    {
+        $json = base64_decode($value, true);
+        $d = is_string($json) ? json_decode($json, true) : null;
+
+        return is_array($d) && isset($d['iv'], $d['value'], $d['mac']);
     }
 }

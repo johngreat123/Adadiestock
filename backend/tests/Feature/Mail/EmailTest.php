@@ -3,8 +3,11 @@
 use App\Enums\Role;
 use App\Mail\ShopMail;
 use App\Models\Product;
-use App\Models\Setting;
 use App\Models\User;
+use App\Services\StockLedger;
+use App\Support\MailSettings;
+use Database\Factories\UserFactory;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -80,14 +83,14 @@ it('stops guessing after five wrong codes', function () {
 
 it('sends a sign-in alert unless the person switched it off', function () {
     $user = User::factory()->role(Role::Seller)->create();
-    $this->postJson('/api/v1/auth/login', ['login' => $user->email, 'password' => \Database\Factories\UserFactory::PASSWORD])->assertOk();
+    $this->postJson('/api/v1/auth/login', ['login' => $user->email, 'password' => UserFactory::PASSWORD])->assertOk();
     Mail::assertSent(ShopMail::class, fn (ShopMail $m) => $m->hasTo($user->email) && str_contains($m->subjectLine, 'sign-in'));
 
     $this->actingAs($user)->putJson('/api/v1/me/email-prefs', ['prefs' => ['login_alert' => false]])
         ->assertOk()->assertJsonPath('data.prefs.login_alert', false)->assertJsonPath('data.prefs.news', true);
     Mail::fake();
     $this->app['auth']->forgetGuards();
-    $this->postJson('/api/v1/auth/login', ['login' => $user->email, 'password' => \Database\Factories\UserFactory::PASSWORD])->assertOk();
+    $this->postJson('/api/v1/auth/login', ['login' => $user->email, 'password' => UserFactory::PASSWORD])->assertOk();
     Mail::assertNotSent(ShopMail::class, fn (ShopMail $m) => str_contains($m->subjectLine, 'sign-in'));
 });
 
@@ -113,13 +116,13 @@ it('lets the developer save email settings without ever showing the passwords', 
         ->assertJsonPath('data.events.login_alert', false)
         ->assertJsonMissingPath('data.account_password');
 
-    $raw = json_encode(Setting::get('mail'));
+    $raw = json_encode(DB::table('mail_settings')->first());
     expect($raw)->not->toContain('secret-one')->not->toContain('secret-two')
-        ->and(\App\Support\MailSettings::current()['info_password'])->toBe('secret-two');
+        ->and(MailSettings::current()['info_password'])->toBe('secret-two');
 
     // Saving again with a blank password keeps the old one.
     $this->putJson('/api/v1/system/mail', ['host' => 'mail.example.org', 'account_password' => ''])->assertOk();
-    expect(\App\Support\MailSettings::current()['account_password'])->toBe('secret-one');
+    expect(MailSettings::current()['account_password'])->toBe('secret-one');
 
     $this->postJson('/api/v1/system/mail/test', ['to' => 'dev@example.org', 'sender' => 'account'])->assertOk();
     Mail::assertSent(ShopMail::class, fn (ShopMail $m) => $m->hasTo('dev@example.org') && ($m->from[0]['address'] ?? null) === 'it@example.org');
@@ -170,10 +173,10 @@ it('shows received, sold and remaining for every product', function () {
 it('needs the developer password and the word CLEAR', function () {
     actingAsRole(Role::Developer);
     $this->postJson('/api/v1/system/danger', ['action' => 'zero_stock', 'password' => 'wrong', 'confirm' => 'CLEAR'])->assertStatus(422)->assertJsonValidationErrors('password');
-    $this->postJson('/api/v1/system/danger', ['action' => 'zero_stock', 'password' => \Database\Factories\UserFactory::PASSWORD, 'confirm' => 'clear'])->assertStatus(422)->assertJsonValidationErrors('confirm');
+    $this->postJson('/api/v1/system/danger', ['action' => 'zero_stock', 'password' => UserFactory::PASSWORD, 'confirm' => 'clear'])->assertStatus(422)->assertJsonValidationErrors('confirm');
 
     actingAsRole(Role::Seller);
-    $this->postJson('/api/v1/system/danger', ['action' => 'zero_stock', 'password' => \Database\Factories\UserFactory::PASSWORD, 'confirm' => 'CLEAR'])->assertForbidden();
+    $this->postJson('/api/v1/system/danger', ['action' => 'zero_stock', 'password' => UserFactory::PASSWORD, 'confirm' => 'CLEAR'])->assertForbidden();
 });
 
 it('sets all stock to zero through the ledger', function () {
@@ -181,10 +184,10 @@ it('sets all stock to zero through the ledger', function () {
     $a = mailStocked(8);
     $b = mailStocked(3);
     actingAsRole(Role::Developer);
-    $this->postJson('/api/v1/system/danger', ['action' => 'zero_stock', 'password' => \Database\Factories\UserFactory::PASSWORD, 'confirm' => 'CLEAR'])
+    $this->postJson('/api/v1/system/danger', ['action' => 'zero_stock', 'password' => UserFactory::PASSWORD, 'confirm' => 'CLEAR'])
         ->assertOk()->assertJsonPath('data.products_zeroed', 2);
     expect($a->fresh()->stock_on_hand)->toBe(0)->and($b->fresh()->stock_on_hand)->toBe(0)
-        ->and(app(\App\Services\StockLedger::class)->mismatches())->toBeEmpty();
+        ->and(app(StockLedger::class)->mismatches())->toBeEmpty();
 });
 
 it('empties the shop but keeps the developer, and the ledger stays locked afterwards', function () {
@@ -193,7 +196,7 @@ it('empties the shop but keeps the developer, and the ledger stays locked afterw
     $this->postJson('/api/v1/sales', ['idempotency_key' => (string) Str::uuid(), 'payment_method' => 'cash', 'items' => [['product_id' => $product->id, 'qty' => 1]]])->assertCreated();
 
     $dev = actingAsRole(Role::Developer);
-    $this->postJson('/api/v1/system/danger', ['action' => 'empty_all', 'password' => \Database\Factories\UserFactory::PASSWORD, 'confirm' => 'CLEAR', 'include_users' => true])
+    $this->postJson('/api/v1/system/danger', ['action' => 'empty_all', 'password' => UserFactory::PASSWORD, 'confirm' => 'CLEAR', 'include_users' => true])
         ->assertOk()->assertJsonPath('data.products_removed', 1);
     expect(Product::query()->count())->toBe(0)
         ->and(DB::table('sales')->count())->toBe(0)
@@ -204,5 +207,5 @@ it('empties the shop but keeps the developer, and the ledger stays locked afterw
     // Outside the clean-up the ledger is append-only again.
     $other = Product::factory()->create();
     DB::table('stock_movements')->insert(['product_id' => $other->id, 'qty' => 1, 'type' => 'goods_in', 'source_type' => 'x', 'source_id' => 1, 'balance_after' => 1, 'user_id' => $dev->id, 'created_at' => now()]);
-    expect(fn () => DB::table('stock_movements')->delete())->toThrow(\Illuminate\Database\QueryException::class);
+    expect(fn () => DB::table('stock_movements')->delete())->toThrow(QueryException::class);
 });
