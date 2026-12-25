@@ -3,7 +3,14 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
 import pkg from './package.json' with { type: 'json' }
+
+// Extra pages: any other .html file here (e.g. tools.html) is built as its own
+// page at /tools/, outside the app: not cached for offline, no service worker.
+const PAGES = readdirSync(import.meta.dirname).filter((f) => f.endsWith('.html') && f !== 'index.html').map((f) => f.slice(0, -5))
+const pageRoute = (url: string) => PAGES.find((p) => url === `/${p}` || url.startsWith(`/${p}/`) || url.startsWith(`/${p}?`))
 
 // Every build gets an id; the app compares it with /version.json on the
 // server and offers the update when they differ.
@@ -21,7 +28,23 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(BUILD.version),
     __APP_BUILT__: JSON.stringify(BUILD.built),
   },
+  build: {
+    rollupOptions: {
+      input: Object.fromEntries([['main', resolve(import.meta.dirname, 'index.html')], ...PAGES.map((p) => [p, resolve(import.meta.dirname, `${p}.html`)])]),
+    },
+  },
   plugins: [
+    {
+      // In development, /<page>/anything opens <page>.html (like the server does).
+      name: 'shopstock-extra-pages',
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          const page = req.url ? pageRoute(req.url.split('#')[0]) : undefined
+          if (page && !req.url!.includes('.')) req.url = `/${page}.html`
+          next()
+        })
+      },
+    },
     {
       name: 'shopstock-version-file',
       generateBundle() {
@@ -58,9 +81,9 @@ export default defineConfig({
         // App shell: every built file, so the app opens with no connection.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/storage\//, /^\/guide\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/storage\//, /^\/guide\//, ...PAGES.map((p) => new RegExp(`^/${p}(/|$)`))],
         // The user guide (/guide/) is a separate page with many pictures: not part of the app shell.
-        globIgnores: ['guide/**'],
+        globIgnores: ['guide/**', ...PAGES.map((p) => `${p}.html`), ...PAGES.map((p) => `assets/${p}-*`)],
         runtimeCaching: [
           {
             // The user guide: saved after the first visit so it opens offline too.
