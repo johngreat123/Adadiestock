@@ -17,6 +17,8 @@ export interface Me {
   /** Bottom tabs the developer has hidden for the shop manager. */
   hidden_tabs?: string[]
   layout?: import('../lib/layout').Layout
+  /** Set by support: the app shows a "back soon" screen instead of working. */
+  maintenance?: { message: string; until: string | null } | null
 }
 
 export interface LoginResult {

@@ -34,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'password.changed' => EnsurePasswordChanged::class,
             'app.token' => \App\Http\Middleware\AppTokenOnly::class,
+            'shop.open' => \App\Http\Middleware\ShopOpen::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

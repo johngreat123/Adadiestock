@@ -62,6 +62,13 @@ export function setConnectivityHandler(handler: (reachable: boolean) => void): v
   onConnectivity = handler
 }
 
+let onMaintenance: ((message: string, until: string | null) => void) | null = null
+
+/** Told when the server says the shop is closed for maintenance. */
+export function setMaintenanceHandler(handler: (message: string, until: string | null) => void): void {
+  onMaintenance = handler
+}
+
 export function setUnauthenticatedHandler(handler: () => void): void {
   onUnauthenticated = handler
 }
@@ -102,10 +109,12 @@ async function send<T>(method: Method, path: string, body?: unknown, retried = f
     onConnectivity?.(false)
     throw new ApiError(0, 'NETWORK_ERROR', 'No connection. Check your internet and try again.')
   }
-  // A service-worker or proxy "offline" reply has no JSON envelope; a real answer always does.
-  onConnectivity?.(response.status !== 503 && response.status !== 504)
-
   const json = (await response.json().catch(() => null)) as SuccessEnvelope<T> | ErrorEnvelope | null
+  // A service-worker or proxy "offline" reply has no JSON envelope; a real answer always does.
+  // Maintenance is a real answer: the server is there, just closed for now.
+  const closed = json?.success === false && json.code === 'MAINTENANCE'
+  onConnectivity?.(closed || (response.status !== 503 && response.status !== 504))
+  if (closed) onMaintenance?.(json.message, json.errors.until?.[0] || null)
 
   // The server just brought its database up to date after an upload: ask once more.
   if (!retried && json && json.success === false && json.code === 'DATABASE_UPDATED') {

@@ -2,6 +2,10 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\Role;
+use App\Models\Setting;
+use App\Support\Layout;
+use App\Support\Maintenance;
 use Illuminate\Http\Request;
 
 /**
@@ -18,8 +22,12 @@ class MeResource extends UserResource
         return parent::toArray($request) + [
             'permissions' => $this->getAllPermissions()->pluck('name')->diff($this->personallyBlocked())->sort()->values()->all(),
             // Bottom tabs the developer has hidden for the shop manager.
-            'layout' => \App\Support\Layout::current(),
-            'hidden_tabs' => $this->role === \App\Enums\Role::Seller ? array_values((array) (\App\Models\Setting::get('hidden_tabs') ?? [])) : [],
+            'layout' => Layout::current(),
+            'hidden_tabs' => $this->role === Role::Seller
+                ? array_values(array_unique([...(array) (Setting::get('hidden_tabs') ?? []), ...$this->personallyHiddenTabs()]))
+                : [],
+            // Set by support: the app shows a "back soon" screen instead of working.
+            'maintenance' => Maintenance::forUser($this->resource),
         ];
     }
 }

@@ -97,7 +97,7 @@ class AccountService
     {
         DB::transaction(function () use ($actor, $target, $active) {
             $old = ['is_active' => $target->is_active];
-            $target->forceFill(['is_active' => $active])->save();
+            $target->forceFill($active ? ['is_active' => true, 'blocked_until' => null, 'block_reason' => null] : ['is_active' => false])->save();
             if (! $active) {
                 $target->tokens()->delete();
             }

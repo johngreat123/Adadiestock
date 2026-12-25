@@ -48,7 +48,7 @@ Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttl
 Route::post('auth/forgot', [\App\Http\Controllers\Api\V1\PasswordResetController::class, 'forgot'])->middleware('throttle:forgot')->name('auth.forgot');
 Route::post('auth/reset', [\App\Http\Controllers\Api\V1\PasswordResetController::class, 'reset'])->middleware('throttle:reset')->name('auth.reset');
 
-Route::middleware(['auth:sanctum', 'app.token', 'password.changed', 'throttle:api'])->group(function () {
+Route::middleware(['auth:sanctum', 'app.token', 'shop.open', 'password.changed', 'throttle:api'])->group(function () {
     Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');
 
     // Notifications: the bell list, mark read, and the live stream.

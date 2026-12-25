@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Role;
 use App\Exceptions\BusinessRuleException;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
@@ -69,9 +70,12 @@ class AuthService
             throw new BusinessRuleException('Your account is waiting for approval. Support will let you know when you can sign in.', 'ACCOUNT_PENDING', 403);
         }
 
+        $user->liftExpiredBlock();
         if (! $user->is_active) {
             $this->logger->log('auth.login_blocked', $user, actor: $user, new: ['reason' => 'inactive']);
-            throw new BusinessRuleException('This account has been disabled. Please contact support.', 'ACCOUNT_DISABLED', 403);
+            $why = ($user->block_reason ?? null) ? ' Reason: '.$user->block_reason.'.' : '';
+            $until = ($user->blocked_until ?? null) ? ' It opens again on '.$user->blocked_until->timezone(config('app.timezone'))->format('j M Y \a\t H:i').'.' : '';
+            throw new BusinessRuleException(($until ? 'This account is blocked for now.' : 'This account has been disabled.').$why.$until.' Please contact support.', 'ACCOUNT_DISABLED', 403);
         }
         if ($user->removed_at !== null) {
             throw $this->invalidCredentials();
@@ -116,7 +120,7 @@ class AuthService
 
         if ($failures >= self::MAX_FAILED_LOGINS) {
             $user->forceFill(['failed_logins' => 0, 'locked_until' => now()->addMinutes(self::LOCKOUT_MINUTES)])->save();
-            app(Notifier::class)->send('security.locked', "{$user->name}'s account was locked", 'Too many wrong passwords. It unlocks by itself in '.self::LOCKOUT_MINUTES.' minutes, or unlock it in Support.', '/support', [\App\Enums\Role::Developer]);
+            app(Notifier::class)->send('security.locked', "{$user->name}'s account was locked", 'Too many wrong passwords. It unlocks by itself in '.self::LOCKOUT_MINUTES.' minutes, or unlock it in Support.', '/support', [Role::Developer]);
             $this->logger->log('auth.locked', $user, actor: $user, new: ['minutes' => self::LOCKOUT_MINUTES]);
 
             return;

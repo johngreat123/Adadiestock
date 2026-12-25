@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { applyLayout } from './lib/layout'
 import { BrowserRouter } from 'react-router-dom'
 import { DeviceGate } from './components/DeviceGate'
+import { MaintenanceGate } from './components/Maintenance'
 import { InstallPrompt } from './components/InstallPrompt'
 import { ShareAppSheet } from './components/ShareAppSheet'
 import { EmailSheet } from './components/EmailSheet'
@@ -57,10 +58,12 @@ export default function App() {
 
   return (
     <DeviceGate>
-      <BrowserRouter>
-        <AppRoutes />
-        {ready && <NotificationToast />}
-      </BrowserRouter>
+      <MaintenanceGate>
+        <BrowserRouter>
+          <AppRoutes />
+          {ready && <NotificationToast />}
+        </BrowserRouter>
+      </MaintenanceGate>
       <InstallPrompt />
       <UpdatePrompt />
       <ShareAppSheet />
