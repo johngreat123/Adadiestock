@@ -79,7 +79,10 @@ class NotificationController extends Controller
         $known = $request->query('account'); // the fingerprint the phone already has
 
         return response()->stream(function () use ($userId, $device, $after, $seconds, $viewer, $activityAfter, $known) {
-            @set_time_limit($seconds + 20);
+            // Not in tests: the limit would stay and cut off later tests.
+            if (! app()->runningUnitTests()) {
+                @set_time_limit($seconds + 20);
+            }
             // Send each event at once instead of holding it in PHP's buffer.
             if (! app()->runningUnitTests()) {
                 while (ob_get_level() > 0) {

@@ -37,6 +37,30 @@ it('checks a mailbox sign-in without sending, and explains a wrong password', fu
         ->toContain('password is wrong for it@server.example')->toContain('cPanel');
 });
 
+it('does not save a mailbox password the mail server rejects, and keeps the working one', function () {
+    actingAsRole(Role::Developer);
+    $tries = [];
+    MailSettings::$probe = function (array $c, string $address, string $password) use (&$tries) {
+        $tries[] = [$c['host'], $address, $password];
+
+        return $password === 'right-one' ? null : 'Expected response code "235" but got code "535", with message "535 Incorrect authentication data".';
+    };
+    try {
+        $this->putJson('/api/v1/system/mail', ['account_address' => 'it@shop.example', 'account_password' => 'right-one'])->assertOk();
+        // e.g. the browser filled in the user's own sign-in password by itself
+        $this->putJson('/api/v1/system/mail', ['account_address' => 'it@shop.example', 'account_password' => 'own-login-pass', 'from_name' => 'Changed'])
+            ->assertStatus(422)->assertJsonValidationErrors('account_password');
+        expect(MailSettings::current()['account_password'])->toBe('right-one')
+            ->and(MailSettings::current()['from_name'])->toBe('Shop') // nothing of that save was kept
+            ->and($tries)->toBe([['mail.server.example', 'it@shop.example', 'right-one'], ['mail.server.example', 'it@shop.example', 'own-login-pass']]);
+        // a blank password keeps the saved one and needs no sign-in
+        $this->putJson('/api/v1/system/mail', ['from_name' => 'Changed', 'account_password' => ''])->assertOk();
+        expect(count($tries))->toBe(2)->and(MailSettings::current()['account_password'])->toBe('right-one');
+    } finally {
+        MailSettings::$probe = null;
+    }
+});
+
 it('keeps a log of every email, with the mailbox it came from', function () {
     Mail::fake();
     $mail = app(MailCenter::class);

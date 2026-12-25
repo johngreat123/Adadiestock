@@ -181,16 +181,20 @@ function Mailbox({ title, hint, address, password, isSet, onAddress, onPassword,
   fromServer?: boolean; result?: MailCheck; checking?: boolean; onCheck?: () => void; disabled?: boolean
 }) {
   const [show, setShow] = useState(false)
+  // The browser must not fill in the user's own saved sign-in password here:
+  // it does not fill a read-only box, so the box opens when it is tapped.
+  const [locked, setLocked] = useState(true)
   return (
     <div className="rounded-2xl bg-cream p-3">
       <p className="text-[14px] font-semibold">{title}</p>
       <p className="text-[12.5px] text-muted">{hint}</p>
       <input value={address} onChange={(e) => onAddress(e.target.value.trim())} type="email" placeholder="name@yourdomain.com" aria-label={`${title} address`}
-        autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email"
+        autoComplete="off" name={`mailbox-address-${title}`} data-1p-ignore data-lpignore="true" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email"
         className="mt-2 h-11 w-full rounded-full bg-card px-4 outline-none focus:ring-2 focus:ring-ink" />
       <div className="relative mt-2">
         {/* Phones must not change a pasted password: no capitals, no autocorrect. */}
         <input value={password} onChange={(e) => onPassword(e.target.value)} type={show ? 'text' : 'password'} autoComplete="new-password" aria-label={`${title} password`}
+          readOnly={locked} onFocus={() => setLocked(false)} name={`mailbox-secret-${title}`} data-1p-ignore data-lpignore="true"
           autoCapitalize="none" autoCorrect="off" spellCheck={false}
           placeholder={isSet ? `•••••••• saved${fromServer ? ' on the server' : ''} — type to change` : 'Mailbox password'}
           className="h-11 w-full rounded-full bg-card pr-11 pl-4 font-mono text-[14px] outline-none focus:ring-2 focus:ring-ink" />

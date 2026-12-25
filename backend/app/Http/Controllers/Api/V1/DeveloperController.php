@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
@@ -84,6 +85,9 @@ class DeveloperController extends Controller
             'events' => ['nullable', 'array'],
             'events.*' => ['boolean'],
         ]);
+        if ($refused = MailSettings::refused($data)) {
+            throw ValidationException::withMessages($refused);
+        }
         MailSettings::save($data, $request->user()->id);
         $logger->log('system.mail_changed', null, new: array_diff_key($data, ['account_password' => 1, 'info_password' => 1]) + [
             'account_password_changed' => filled($data['account_password'] ?? null),

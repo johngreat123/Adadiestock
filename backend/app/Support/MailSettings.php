@@ -188,24 +188,81 @@ class MailSettings
         if ($c['host'] === '' || $address === '' || $c[$sender.'_password'] === '') {
             return $out(false, 'Not set up: fill in the mail server, the address and the password.');
         }
-        $transport = new EsmtpTransport($c['host'], $c['port'], $c['encryption'] === 'ssl');
+        $raw = self::login($c, $address, $c[$sender.'_password']);
+        if ($raw === null) {
+            return $out(true, "Signed in to {$c['host']} as {$address}. Email from this mailbox will work.");
+        }
+        preg_match('/"(5\d\d [^"]+)"/', $raw, $m);
+
+        return $out(false, self::explain($raw, $address, $c['host'], $c['port']), $m[1] ?? mb_substr($raw, 0, 200));
+    }
+
+    /**
+     * Before a new mailbox password is saved: sign in with it. When the mail
+     * server says it is wrong, it is not saved, so a working password is
+     * never replaced by a wrong one (for example one the browser filled in
+     * by itself). A server that cannot be reached does not stop the save.
+     *
+     * @param  array<string, mixed>  $data  what the screen sends
+     * @return array<string, string> field => why it was refused
+     */
+    public static function refused(array $data): array
+    {
+        $c = self::current();
+        foreach (['host', 'port', 'encryption', 'account_address', 'info_address'] as $key) {
+            if (filled($data[$key] ?? null)) {
+                $c[$key] = is_string($data[$key]) ? trim($data[$key]) : $data[$key];
+            }
+        }
+        $c['port'] = (int) $c['port'];
+        $out = [];
+        foreach (self::SENDERS as $sender) {
+            $password = is_string($data[$sender.'_password'] ?? null) ? trim($data[$sender.'_password'], " \t\n\r\0\x0B") : '';
+            $address = (string) $c[$sender.'_address'];
+            if ($password === '' || $c['host'] === '' || $address === '') {
+                continue;
+            }
+            $raw = self::login($c, $address, $password);
+            if ($raw !== null && self::isWrongPassword($raw)) {
+                $out[$sender.'_password'] = "Not saved: the mail server says this password is wrong for {$address}. The password that was saved before is kept. Type the password set in cPanel → Email Accounts → Manage.";
+            }
+        }
+
+        return $out;
+    }
+
+    /** Replaces the real mail-server sign-in in tests: fn (array $settings, string $address, string $password): ?string error. */
+    public static ?\Closure $probe = null;
+
+    /** Sign in and out; null when it worked, else the server's error. */
+    private static function login(array $c, string $address, string $password): ?string
+    {
+        if (self::$probe !== null) {
+            return (self::$probe)($c, $address, $password);
+        }
+        if (app()->environment('testing')) {
+            return null; // tests never reach a real mail server
+        }
+        $transport = new EsmtpTransport($c['host'], (int) $c['port'], $c['encryption'] === 'ssl');
         if ($c['encryption'] === 'none') {
             $transport->setAutoTls(false);
         }
         $transport->setUsername($address);
-        $transport->setPassword($c[$sender.'_password']);
+        $transport->setPassword($password);
         $transport->getStream()->setTimeout(15);
         try {
             $transport->start();
             $transport->stop();
 
-            return $out(true, "Signed in to {$c['host']} as {$address}. Email from this mailbox will work.");
+            return null;
         } catch (Throwable $e) {
-            $raw = preg_replace('/\s+/', ' ', $e->getMessage()) ?? '';
-            preg_match('/"(5\d\d [^"]+)"/', $raw, $m);
-
-            return $out(false, self::explain($raw, $address, $c['host'], $c['port']), $m[1] ?? mb_substr($raw, 0, 200));
+            return preg_replace('/\s+/', ' ', $e->getMessage()) ?? 'error';
         }
+    }
+
+    private static function isWrongPassword(string $error): bool
+    {
+        return str_contains($error, '535') || stripos($error, 'authenticat') !== false;
     }
 
     /** A mail server's error in words the developer can act on. */
@@ -214,7 +271,7 @@ class MailSettings
         $who = $address !== '' ? " for {$address}" : '';
 
         return match (true) {
-            str_contains($error, '535') || stripos($error, 'authenticat') !== false => "The mail server says the password is wrong{$who}. In cPanel → Email Accounts → Manage, set a new password for this mailbox, then type that same password here (not a copied code or key).",
+            self::isWrongPassword($error) => "The mail server says the password is wrong{$who}. In cPanel → Email Accounts → Manage, set a new password for this mailbox, then type that same password here (not a copied code or key).",
             stripos($error, 'Connection could not be established') !== false || stripos($error, 'timed out') !== false || stripos($error, 'Connection refused') !== false => "Could not reach {$host} on port {$port}. Check the server name, and try port 465 with SSL or 587 with TLS.",
             stripos($error, 'certificate') !== false || stripos($error, 'SSL') !== false => 'Secure connection failed. Try the other security option (SSL 465 / TLS 587).',
             str_contains($error, '550') || str_contains($error, '553') => "The mail server would not send from {$address}. The \"from\" address must be this same mailbox.",
