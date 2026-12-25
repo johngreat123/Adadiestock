@@ -1,3 +1,4 @@
+import { clearInvite, savedInvite } from './Join'
 import { ArrowLeft, ArrowRight, CircleCheck, CircleX, Eye, EyeOff, Loader2, Lock, Mail, Phone, ShieldAlert, Store, User } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -72,7 +73,8 @@ export default function Register() {
     setBusy(true)
     setError(null)
     try {
-      const user = await register(form)
+      const user = await register({ ...form, invite: savedInvite() })
+      clearInvite()
       if (user) {
         if (form.shop.trim()) rememberShopName(form.shop.trim())
         navigate('/', { replace: true })

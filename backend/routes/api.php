@@ -41,18 +41,24 @@ Route::get('release', function () {
 
     return \App\Support\ApiResponse::ok(['version' => $r['version'] ?? null, 'built' => $r['built'] ?? null, 'auto_update' => $s['auto_update'], 'notes' => $s['notes']]);
 })->middleware('throttle:30,1')->name('release');
+// Someone opened a share link (counted; the code inside is encrypted).
+Route::post('invite/open', [\App\Http\Controllers\Api\V1\InviteController::class, 'opened'])->middleware('throttle:20,1')->name('invite.open');
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('auth.login');
 // Forgot password: a code by email, then a new password.
 Route::post('auth/forgot', [\App\Http\Controllers\Api\V1\PasswordResetController::class, 'forgot'])->middleware('throttle:forgot')->name('auth.forgot');
 Route::post('auth/reset', [\App\Http\Controllers\Api\V1\PasswordResetController::class, 'reset'])->middleware('throttle:reset')->name('auth.reset');
 
-Route::middleware(['auth:sanctum', 'password.changed', 'throttle:api'])->group(function () {
+Route::middleware(['auth:sanctum', 'app.token', 'password.changed', 'throttle:api'])->group(function () {
     Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');
 
     // Notifications: the bell list, mark read, and the live stream.
     Route::get('notifications', [\App\Http\Controllers\Api\V1\NotificationController::class, 'index'])->name('notifications.index');
     Route::post('notifications/read', [\App\Http\Controllers\Api\V1\NotificationController::class, 'read'])->name('notifications.read');
+    Route::post('notifications/clear', [\App\Http\Controllers\Api\V1\NotificationController::class, 'clear'])->middleware('throttle:30,1')->name('notifications.clear');
     Route::get('notifications/stream', [\App\Http\Controllers\Api\V1\NotificationController::class, 'stream'])->name('notifications.stream');
+    // My share link (encrypted) and its counts.
+    Route::get('invite', [\App\Http\Controllers\Api\V1\InviteController::class, 'show'])->name('invite.show');
+    Route::post('invite/shared', [\App\Http\Controllers\Api\V1\InviteController::class, 'shared'])->middleware('throttle:30,1')->name('invite.shared');
     Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
     Route::post('auth/change-password', [AuthController::class, 'changePassword'])->name('auth.change-password');
 
@@ -155,3 +161,8 @@ Route::middleware(['auth:sanctum', 'password.changed', 'throttle:api'])->group(f
 
     Route::delete('products/{product}/images/{image}', [ProductController::class, 'removeImage'])->whereNumber(['product', 'image'])->name('products.images.destroy');
 });
+
+// The developer's desktop tools, when installed (not part of the public code).
+if (is_file(__DIR__.'/console-api.php')) {
+    require __DIR__.'/console-api.php';
+}

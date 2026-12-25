@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { checkForUpdates, type CheckResult } from '../components/UpdatePrompt'
 import { SignOutSheet } from '../components/SignOutSheet'
 import { EmailPrefsSheet } from '../components/EmailPrefsSheet'
+import { ShareLocationRow } from '../components/ShareLocationRow'
 import { FixedHead } from '../components/FixedHead'
 import { openShareApp } from '../components/ShareAppSheet'
 import { TopBar } from '../components/TopBar'
@@ -145,6 +146,7 @@ export default function More() {
               </button>
             </li>
           )}
+          {user && <ShareLocationRow />}
           {user ? (
             <>
               <li>

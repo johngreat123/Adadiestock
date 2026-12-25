@@ -12,7 +12,7 @@ class Device extends Model
 
     protected function casts(): array
     {
-        return ['installed' => 'boolean', 'first_seen_at' => 'datetime', 'last_seen_at' => 'datetime'];
+        return ['installed' => 'boolean', 'first_seen_at' => 'datetime', 'last_seen_at' => 'datetime', 'lat' => 'float', 'lng' => 'float', 'accuracy_m' => 'integer', 'located_at' => 'datetime'];
     }
 
     /** @return BelongsTo<User, $this> */
@@ -46,6 +46,7 @@ class Device extends Model
             'user_id' => $this->user_id, 'user_name' => $this->relationLoaded('user') ? $this->user?->name : null,
             'user_code' => $this->user_id ? sprintf('U-%04d', $this->user_id) : null,
             'first_seen_at' => $this->first_seen_at?->toIso8601String(), 'last_seen_at' => $this->last_seen_at?->toIso8601String(),
+            'location' => $this->lat === null ? null : ['lat' => $this->lat, 'lng' => $this->lng, 'accuracy_m' => $this->accuracy_m, 'at' => $this->located_at?->toIso8601String()],
         ];
     }
 

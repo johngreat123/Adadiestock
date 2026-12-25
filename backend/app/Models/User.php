@@ -25,7 +25,10 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, HasRoles, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable;
+    use HasRoles {
+        hasPermissionTo as traitHasPermissionTo;
+    }
 
     /**
      * Only profile fields are mass assignable. Role, status and lockout
@@ -36,7 +39,7 @@ class User extends Authenticatable
     protected $fillable = ['name', 'email', 'phone', 'password'];
 
     /** @var list<string> */
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'];
 
     /** Keeps every phone number in one form (see App\Support\Phone). */
     protected function phone(): \Illuminate\Database\Eloquent\Casts\Attribute
@@ -64,6 +67,10 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'removed_at' => 'datetime',
             'email_prefs' => 'array',
+            'blocked_permissions' => 'array',
+            'referred_by' => 'integer',
+            'invites_shared' => 'integer',
+            'invite_opens' => 'integer',
             'password' => 'hashed',
             'role' => Role::class,
             'is_active' => 'boolean',
@@ -76,6 +83,30 @@ class User extends Authenticatable
     public function isPending(): bool
     {
         return ! $this->is_active && $this->last_login_at === null && $this->removed_at === null;
+    }
+
+    /**
+     * Role permissions, minus any button switched off for this person: so
+     * every server check (policies, can(), middleware) refuses it as well.
+     */
+    public function hasPermissionTo($permission, ?string $guardName = null): bool
+    {
+        $name = match (true) {
+            $permission instanceof \BackedEnum => (string) $permission->value,
+            $permission instanceof \Spatie\Permission\Contracts\Permission => (string) $permission->name,
+            default => (string) $permission,
+        };
+        if (in_array($name, $this->personallyBlocked(), true)) {
+            return false;
+        }
+
+        return $this->traitHasPermissionTo($permission, $guardName);
+    }
+
+    /** Buttons switched off for this person only. @return list<string> */
+    public function personallyBlocked(): array
+    {
+        return array_values(array_map('strval', (array) ($this->blocked_permissions ?? [])));
     }
 
     public function isLocked(): bool

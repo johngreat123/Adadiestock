@@ -1,4 +1,4 @@
-import { AlertTriangle, Bell, BellOff, CheckCheck, PackageMinus, PackagePlus, ShieldAlert, ShoppingBag, Sparkles, UserPlus, UserCheck, MessageSquareText, UserCog, X } from 'lucide-react'
+import { AlertTriangle, Bell, BellOff, Check, CheckCheck, ListChecks, Trash2, PackageMinus, PackagePlus, ShieldAlert, ShoppingBag, Sparkles, UserPlus, UserCheck, MessageSquareText, UserCog, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useNotifications, type AppNote } from '../store/useNotifications'
@@ -50,43 +50,90 @@ export function NotificationBell({ className = '' }: { className?: string }) {
 }
 
 function NotificationsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { items, unread, markAllRead, load, connected } = useNotifications()
+  const { items, unread, markAllRead, load, connected, clear } = useNotifications()
   const navigate = useNavigate()
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState<Set<AppNote['id']>>(new Set())
+  const [error, setError] = useState<string | null>(null)
   useEffect(() => { if (open) void load().catch(() => undefined) }, [open, load])
+  useEffect(() => { if (!open) { setSelecting(false); setPicked(new Set()); setError(null) } }, [open])
 
   function go(n: AppNote) {
+    if (selecting) { toggle(n.id); return }
     onClose()
     if (n.link) navigate(n.link)
   }
+  function toggle(id: AppNote['id']) {
+    setPicked((p) => { const next = new Set(p); if (next.has(id)) next.delete(id); else next.add(id); return next })
+  }
+  async function remove(ids: AppNote['id'][] | 'all') {
+    setError(null)
+    try {
+      await clear(ids)
+      setPicked(new Set())
+      setSelecting(false)
+    } catch {
+      setError('Could not clear them. Check your connection and try again.')
+    }
+  }
+  const allPicked = items.length > 0 && picked.size === items.length
 
   return (
     <BottomSheet open={open} onClose={onClose} title="Notifications">
-      <div className="mb-3 flex items-center justify-between text-[13px]">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
         <span className="flex items-center gap-1.5 text-muted">
           <span className={`size-2 rounded-full ${connected ? 'bg-leaf-ink' : 'bg-ink/30'}`} aria-hidden />
           {connected ? 'Live' : 'Reconnecting…'}
         </span>
-        {unread > 0 && (
-          <button type="button" onClick={() => void markAllRead()} className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 font-medium shadow-soft">
-            <CheckCheck className="size-4" /> Mark all read
-          </button>
-        )}
+        <span className="flex items-center gap-2">
+          {unread > 0 && !selecting && (
+            <button type="button" onClick={() => void markAllRead()} className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 font-medium shadow-soft">
+              <CheckCheck className="size-4" /> Mark all read
+            </button>
+          )}
+          {items.length > 0 && (
+            <button type="button" onClick={() => { setSelecting((v) => !v); setPicked(new Set()) }} aria-pressed={selecting}
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium shadow-soft ${selecting ? 'bg-inverse text-white' : 'bg-card'}`}>
+              <ListChecks className="size-4" /> {selecting ? 'Done' : 'Select'}
+            </button>
+          )}
+        </span>
       </div>
+      {selecting && (
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-[18px] bg-cream-deep p-2 text-[13px]">
+          <button type="button" onClick={() => setPicked(allPicked ? new Set() : new Set(items.map((n) => n.id)))} className="rounded-full bg-card px-3 py-1.5 font-medium shadow-soft">
+            {allPicked ? 'Select none' : 'Select all'}
+          </button>
+          <span className="text-muted">{picked.size} selected</span>
+          <button type="button" disabled={picked.size === 0} onClick={() => void remove(allPicked ? 'all' : [...picked])}
+            className="flex items-center gap-1.5 rounded-full bg-danger px-3 py-1.5 font-semibold text-white disabled:opacity-40">
+            <Trash2 className="size-4" /> {allPicked ? 'Clear all' : 'Clear'}
+          </button>
+        </div>
+      )}
+      {error && <p role="alert" className="mb-3 rounded-[14px] bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p>}
       {items.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-10 text-center text-muted">
           <BellOff className="size-8" />
-          <p className="font-medium text-ink">No notifications yet</p>
+          <p className="font-medium text-ink">No notifications</p>
           <p className="text-[13.5px]">Sales, low stock, out of stock and new stock show up here as they happen.</p>
         </div>
       ) : (
         <ul className="-mx-1 flex max-h-[min(62dvh,560px)] flex-col gap-2 overflow-y-auto overscroll-contain px-1 pb-4">
           {items.map((n) => {
             const l = look(n.type)
+            const on = picked.has(n.id)
             return (
-              <li key={n.id}>
-                <button type="button" onClick={() => go(n)}
-                  className={`flex w-full items-start gap-3 rounded-[20px] p-3.5 text-left shadow-soft transition active:scale-[0.99] ${n.read ? 'bg-card' : 'bg-card ring-2 ring-sun'}`}>
-                  <span className={`grid size-10 shrink-0 place-items-center rounded-full ${l.tone}`}>{l.icon}</span>
+              <li key={n.id} className="relative">
+                <button type="button" onClick={() => go(n)} aria-pressed={selecting ? on : undefined}
+                  className={`flex w-full items-start gap-3 rounded-[20px] p-3.5 pr-11 text-left shadow-soft transition active:scale-[0.99] ${on ? 'bg-sun/40 ring-2 ring-ink' : n.read ? 'bg-card' : 'bg-card ring-2 ring-sun'}`}>
+                  {selecting ? (
+                    <span className={`grid size-10 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-ink bg-ink text-white' : 'border-line bg-card'}`} aria-hidden>
+                      {on && <Check className="size-5" />}
+                    </span>
+                  ) : (
+                    <span className={`grid size-10 shrink-0 place-items-center rounded-full ${l.tone}`}>{l.icon}</span>
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="flex items-start justify-between gap-2">
                       <span className="font-semibold leading-snug">{n.title}</span>
@@ -96,6 +143,12 @@ function NotificationsSheet({ open, onClose }: { open: boolean; onClose: () => v
                     <span className="mt-1 block text-[12px] text-muted">{ago(n.created_at)}</span>
                   </span>
                 </button>
+                {!selecting && (
+                  <button type="button" onClick={() => void remove([n.id])} aria-label={`Clear: ${n.title}`}
+                    className="absolute top-2 right-2 grid size-9 place-items-center rounded-full text-muted transition active:scale-95 active:bg-cream-deep">
+                    <X className="size-4" />
+                  </button>
+                )}
               </li>
             )
           })}

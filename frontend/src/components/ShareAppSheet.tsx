@@ -4,9 +4,17 @@ import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import { useShopName } from '../hooks/useShopName'
 import { saveFile, shareFile, shareText } from '../lib/share'
+import { api, currentToken } from '../services/api'
 
 /** The address people open: the app's home on this server. */
 export const appLink = () => `${window.location.origin}/`
+
+interface Invite { path: string; shared: number; opens: number; joined: number }
+
+/** Tell the server the link was shared (counted for the person who shared it). */
+function countShare(via: string) {
+  if (currentToken()) void api.post('/invite/shared', { via }).catch(() => undefined)
+}
 
 const OPEN_EVENT = 'shopstock:share-app'
 export const openShareApp = () => window.dispatchEvent(new Event(OPEN_EVENT))
@@ -22,7 +30,9 @@ export function ShareAppSheet() {
   const [copied, setCopied] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const shop = useShopName()
-  const link = appLink()
+  // Signed in: this person's own link, with an encrypted code inside (who shared it).
+  const [invite, setInvite] = useState<Invite | null>(null)
+  const link = invite ? `${window.location.origin}${invite.path}` : appLink()
   const message = `Open ${shop} on ShopStock: ${link}\nOpen it on your phone, then tap "Add to Home Screen" to install it.`
 
   useEffect(() => {
@@ -30,6 +40,11 @@ export function ShareAppSheet() {
     window.addEventListener(OPEN_EVENT, show)
     return () => window.removeEventListener(OPEN_EVENT, show)
   }, [])
+
+  useEffect(() => {
+    if (!open || !currentToken()) return
+    void api.get<Invite>('/invite').then(setInvite).catch(() => undefined)
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -42,6 +57,7 @@ export function ShareAppSheet() {
   if (!open) return null
 
   async function copy() {
+    countShare('copy')
     try {
       await navigator.clipboard.writeText(link)
     } catch {
@@ -57,6 +73,7 @@ export function ShareAppSheet() {
   }
 
   async function shareLink() {
+    countShare('share')
     const r = await shareText(message, 'ShopStock')
     if (r === 'copied') setNote('Link copied — paste it in any chat.')
   }
@@ -78,7 +95,7 @@ export function ShareAppSheet() {
     await new Promise((ok) => { img.onload = ok; img.src = qr })
     g.fillStyle = '#FFFFFF'; g.beginPath(); g.roundRect(W / 2 - 360, 380, 720, 720, 48); g.fill()
     g.drawImage(img, W / 2 - 320, 420, 640, 640)
-    g.font = '500 38px Inter, system-ui, sans-serif'; g.fillText(link.replace(/^https?:\/\//, '').replace(/\/$/, ''), W / 2, 1180)
+    g.font = '500 38px Inter, system-ui, sans-serif'; g.fillText(window.location.host, W / 2, 1180)
     g.font = '400 32px Inter, system-ui, sans-serif'; g.fillStyle = '#3A3A3A'
     g.fillText('Open on your phone, then Add to Home Screen', W / 2, 1250)
     const blob = await new Promise<Blob>((ok) => c.toBlob((b) => ok(b!), 'image/png'))
@@ -86,12 +103,14 @@ export function ShareAppSheet() {
   }
 
   async function sendPoster() {
+    countShare('poster')
     const file = await poster()
     const r = await shareFile(file, message)
     if (r === 'saved') setNote('QR poster saved to your phone.')
   }
 
   async function savePoster() {
+    countShare('poster')
     saveFile(await poster(), 'ShopStock-QR.png')
     setNote('QR poster saved — print it and put it up in the shop.')
   }
@@ -113,7 +132,7 @@ export function ShareAppSheet() {
         {/* QR code on a white card (works in dark mode too) */}
         <div className="animate-pop mx-auto mt-4 w-full max-w-[320px] rounded-[30px] bg-sun p-4 shadow-soft">
           <div className="relative rounded-[22px] bg-card p-4">
-            <div className="aspect-square w-full [&>svg]:size-full" role="img" aria-label={`QR code for ${link}`} dangerouslySetInnerHTML={{ __html: svg }} />
+            <div className="aspect-square w-full [&>svg]:size-full" role="img" aria-label="QR code with your share link" dangerouslySetInnerHTML={{ __html: svg }} />
             <img src="/icons/icon-192.png" alt="" className="absolute left-1/2 top-1/2 size-14 -translate-x-1/2 -translate-y-1/2 rounded-[14px] ring-[5px] ring-white" />
           </div>
           <p className="mt-3 flex items-center justify-center gap-1.5 text-[13px] font-medium"><QrCode className="size-4" /> Scan with the phone camera</p>
@@ -121,7 +140,7 @@ export function ShareAppSheet() {
 
         {/* The link + copy */}
         <div className="mt-4 flex items-center gap-2 rounded-full bg-card p-1.5 pl-5 shadow-soft">
-          <span className="min-w-0 flex-1 truncate font-mono text-[14px]">{link.replace(/^https?:\/\//, '')}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-[14px]">{invite ? `${window.location.host}/join/••••••` : link.replace(/^https?:\/\//, '')}</span>
           <button type="button" onClick={() => void copy()}
             className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition ${copied ? 'bg-leaf text-leaf-ink' : 'bg-inverse text-white'}`}>
             {copied ? <><Check className="size-4" /> Copied</> : <><Copy className="size-4" /> Copy</>}
@@ -130,8 +149,8 @@ export function ShareAppSheet() {
 
         <div className="mt-3 grid grid-cols-4 gap-2">
           <Action label="Share" onClick={() => void shareLink()} icon={<Share2 className="size-5" />} />
-          <Action label="WhatsApp" href={wa} icon={<MessageCircle className="size-5" />} tone="bg-[#25D366] text-white" />
-          <Action label="SMS" href={sms} icon={<MessageSquareText className="size-5" />} />
+          <Action label="WhatsApp" href={wa} onClick={() => countShare('whatsapp')} icon={<MessageCircle className="size-5" />} tone="bg-[#25D366] text-white" />
+          <Action label="SMS" href={sms} onClick={() => countShare('sms')} icon={<MessageSquareText className="size-5" />} />
           <Action label="QR poster" onClick={() => void sendPoster()} icon={<Download className="size-5" />} />
         </div>
         <button type="button" onClick={() => void savePoster()} className="mt-3 w-full text-center text-[13px] font-medium text-muted underline underline-offset-4">
@@ -139,7 +158,14 @@ export function ShareAppSheet() {
         </button>
 
         {note && <p role="status" className="mt-3 rounded-2xl bg-leaf px-4 py-3 text-center text-[13.5px] text-leaf-ink">{note}</p>}
-        <p className="mt-3 text-center text-[12px] text-muted">They still need an account: they sign up, and you or support approve them.</p>
+        {invite && (
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            {([['Shared', invite.shared], ['Opened', invite.opens], ['Joined', invite.joined]] as const).map(([k, v]) => (
+              <div key={k} className="rounded-[18px] bg-card py-2.5 shadow-soft"><b className="block text-[18px]">{v}</b><span className="text-[12px] text-muted">{k}</span></div>
+            ))}
+          </div>
+        )}
+        <p className="mt-3 text-center text-[12px] text-muted">Your link is personal: the code in it is encrypted, so people who join through it are counted for you. They still need an account: they sign up, and you or support approve them.</p>
       </div>
     </div>
   ), document.body)
@@ -154,6 +180,6 @@ function Action({ label, icon, onClick, href, tone = 'bg-card' }: { label: strin
   )
   const cls = 'tap flex flex-col items-center gap-1.5 rounded-[20px] py-2 transition active:scale-95'
   return href
-    ? <a href={href} target="_blank" rel="noopener noreferrer" className={cls}>{inner}</a>
+    ? <a href={href} target="_blank" rel="noopener noreferrer" onClick={onClick} className={cls}>{inner}</a>
     : <button type="button" onClick={onClick} className={cls}>{inner}</button>
 }

@@ -4,6 +4,7 @@ import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { BottomNav, type NavItem } from '../components/BottomNav'
 import ChangePassword from '../pages/auth/ChangePassword'
 import Login from '../pages/auth/Login'
+import Join from '../pages/auth/Join'
 import Register from '../pages/auth/Register'
 import More from '../pages/More'
 import Help from '../pages/Help'
@@ -131,6 +132,7 @@ export function AppRoutes() {
 
   return (
     <Routes>
+      <Route path="/join/:code" element={<Join />} />
       <Route path="/register" element={user ? <Navigate to="/" replace /> : <Register />} />
       <Route path="/setup" element={<Navigate to="/register" replace />} />
       <Route path="/help" element={<Help />} />

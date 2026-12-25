@@ -22,6 +22,27 @@ class AuthService
      */
     public function login(string $login, string $password, string $deviceName): array
     {
+        $user = $this->verifyCredentials($login, $password);
+
+        $user->forceFill(['failed_logins' => 0, 'locked_until' => null, 'last_login_at' => now()])->save();
+
+        $minutes = config('sanctum.expiration');
+        $expiresAt = $minutes ? now()->addMinutes((int) $minutes) : null;
+        $token = $user->createToken(mb_substr($deviceName, 0, 100), ['*'], $expiresAt);
+
+        $this->logger->log('auth.login', $user, actor: $user);
+        app(MailCenter::class)->loginAlert($user, $deviceName, request()->ip());
+
+        return ['user' => $user, 'token' => $token->plainTextToken, 'expires_at' => $expiresAt?->toIso8601String()];
+    }
+
+    /**
+     * Password check shared by the app and the Console: lockout, failed-try
+     * counting, pending and disabled accounts. Returns the account when the
+     * password is right and the account may sign in.
+     */
+    public function verifyCredentials(string $login, string $password): User
+    {
         $user = User::findForLogin($login); // email or phone number
 
         if ($user === null) {
@@ -52,17 +73,11 @@ class AuthService
             $this->logger->log('auth.login_blocked', $user, actor: $user, new: ['reason' => 'inactive']);
             throw new BusinessRuleException('This account has been disabled. Please contact support.', 'ACCOUNT_DISABLED', 403);
         }
+        if ($user->removed_at !== null) {
+            throw $this->invalidCredentials();
+        }
 
-        $user->forceFill(['failed_logins' => 0, 'locked_until' => null, 'last_login_at' => now()])->save();
-
-        $minutes = config('sanctum.expiration');
-        $expiresAt = $minutes ? now()->addMinutes((int) $minutes) : null;
-        $token = $user->createToken(mb_substr($deviceName, 0, 100), ['*'], $expiresAt);
-
-        $this->logger->log('auth.login', $user, actor: $user);
-        app(MailCenter::class)->loginAlert($user, $deviceName, request()->ip());
-
-        return ['user' => $user, 'token' => $token->plainTextToken, 'expires_at' => $expiresAt?->toIso8601String()];
+        return $user;
     }
 
     public function logout(User $user): void
@@ -94,7 +109,8 @@ class AuthService
         app(MailCenter::class)->passwordChanged($user);
     }
 
-    private function recordFailure(User $user): void
+    /** A wrong password or a wrong Console code: counts towards the lockout. */
+    public function recordFailure(User $user): void
     {
         $failures = $user->failed_logins + 1;
 

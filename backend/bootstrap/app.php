@@ -31,7 +31,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Firewall runs before everything else, for the API and photo URLs alike.
         $middleware->prepend(FirewallGuard::class);
         $middleware->api(prepend: [ForceJsonResponse::class, \App\Http\Middleware\EnsureDatabaseUpToDate::class], append: [SecurityHeaders::class]);
-        $middleware->alias(['password.changed' => EnsurePasswordChanged::class]);
+        $middleware->alias([
+            'password.changed' => EnsurePasswordChanged::class,
+            'app.token' => \App\Http\Middleware\AppTokenOnly::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Every API error uses the same envelope: success, message, code, errors.

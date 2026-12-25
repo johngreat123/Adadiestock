@@ -38,6 +38,24 @@ class NotificationController extends Controller
         return ApiResponse::ok(['unread' => $this->unread($request->user()->id, Device::fromRequest($request)?->id)]);
     }
 
+    /** Clear (delete) some of this person's notifications, or all of them. */
+    public function clear(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'all' => ['sometimes', 'boolean'],
+            'ids' => ['required_without:all', 'array', 'max:200'],
+            'ids.*' => ['integer'],
+        ]);
+        $device = Device::fromRequest($request)?->id;
+        $query = $this->mine($request->user()->id, $device);
+        if (! ($data['all'] ?? false)) {
+            $query->whereIn('id', $data['ids'] ?? []);
+        }
+        $cleared = $query->delete();
+
+        return ApiResponse::ok(['cleared' => $cleared, 'unread' => $this->unread($request->user()->id, $device)]);
+    }
+
     /**
      * Server-sent events. Each connection stays open for a short while
      * (shared hosting has few PHP workers), then the phone reconnects and

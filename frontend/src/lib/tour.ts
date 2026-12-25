@@ -10,7 +10,7 @@ import { create } from 'zustand'
 export const TOUR_PERMISSIONS = ['goods.view', 'sales.view', 'sales.create', 'products.view', 'reports.view']
 
 /** Server calls that work without signing in. */
-export const PUBLIC_API = /^\/(auth\/(login|forgot|reset|register)|setup|release|update\/database|health)(\/|\?|$)/
+export const PUBLIC_API = /^\/(auth\/(login|forgot|reset|register)|setup|release|update\/database|health|invite\/open)(\/|\?|$)/
 
 export const useTour = create<{ asking: boolean; ask: () => void; close: () => void }>()((set) => ({
   asking: false,

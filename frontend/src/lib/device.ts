@@ -118,6 +118,7 @@ let registering: Promise<void> | null = null
 /** Tell the server about this device (once per app start, after sign-in). */
 export function registerDevice(post: (info: DeviceInfo) => Promise<{ code: string }>): Promise<void> {
   registering ??= deviceInfo()
+    .then(async (info) => ({ ...info, ...(await import('./location').then((m) => m.locationForCheckIn()).catch(() => ({}))) }))
     .then(post)
     .then((r) => { try { localStorage.setItem(CODE_KEY, r.code) } catch { /* ignore */ } })
     .catch(() => { registering = null }) // try again next time

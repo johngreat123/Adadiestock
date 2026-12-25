@@ -34,6 +34,8 @@ export interface RegisterInput {
   password_confirmation: string
   /** Hidden trap field: people leave it empty, bots fill it. */
   website?: string
+  /** The encrypted code from a share link, when they came through one. */
+  invite?: string
 }
 
 /** First person: signed in at once. Later sign-ups wait for approval. */

@@ -21,6 +21,8 @@ interface NotesState {
   connected: boolean
   load: () => Promise<void>
   markAllRead: () => Promise<void>
+  /** Remove notifications from the list (and the server): some ids, or 'all'. */
+  clear: (ids: AppNote['id'][] | 'all') => Promise<void>
   addLocal: (note: Omit<AppNote, 'id' | 'read' | 'created_at'>) => void
   dismissToast: () => void
   start: () => void
@@ -135,6 +137,22 @@ export const useNotifications = create<NotesState>()((set, get) => {
     markAllRead: async () => {
       set((s) => ({ items: s.items.map((n) => ({ ...n, read: true })), unread: 0 }))
       await api.post('/notifications/read').catch(() => undefined)
+    },
+
+    clear: async (ids) => {
+      const before = get().items
+      const gone = ids === 'all' ? before : before.filter((n) => ids.includes(n.id))
+      const left = before.filter((n) => !gone.includes(n))
+      set({ items: left, unread: Math.max(0, get().unread - gone.filter((n) => !n.read).length) })
+      const serverIds = gone.map((n) => n.id).filter((id): id is number => typeof id === 'number')
+      if (ids !== 'all' && serverIds.length === 0) return
+      try {
+        const r = await api.post<{ unread: number }>('/notifications/clear', ids === 'all' ? { all: true } : { ids: serverIds })
+        set({ unread: r.unread + get().items.filter((n) => typeof n.id === 'string' && !n.read).length })
+      } catch (e) {
+        set({ items: before }) // could not reach the server: put them back
+        throw e
+      }
     },
 
     addLocal: (note) => {

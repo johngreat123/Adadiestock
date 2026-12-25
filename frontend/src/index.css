@@ -53,11 +53,13 @@
   }
   /*
    * Phone turned sideways in a browser that cannot lock rotation (iPhone,
-   * browser tab): keep the portrait app, centred. No warning, nothing breaks.
+   * browser tab): the phone layout stretched to the whole width (wider grids). Nothing breaks.
    */
   @media (orientation: landscape) and (max-height: 500px) {
-    :root { --app-w: 480px; --rail: 0px; }
-    html { background: #e9e2d3; }
+    :root { --app-w: 100vw; --rail: 0px; }
+    /* Notched iPhones: keep content and tabs clear of the notch and the home bar. */
+    #root { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+    .chrome-bottom, .chrome-top { padding-left: max(env(safe-area-inset-left), 8px); padding-right: max(env(safe-area-inset-right), 8px); }
   }
 
   #root {

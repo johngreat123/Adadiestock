@@ -76,6 +76,7 @@ class SetupController extends Controller
         }
         try {
             $owner = $this->installer->registerOwner($data);
+            self::creditInvite($owner, $request->input('invite'));
         } catch (LogicException) {
             // Someone created the shop a moment earlier: this sign-up waits for approval.
             return $this->pending($data, $logger);
@@ -125,10 +126,20 @@ class SetupController extends Controller
         }
 
         $user = $this->installer->registerPending($data);
+        self::creditInvite($user, request()->input('invite'));
         $logger->log('auth.registered', $user, new: ['ip' => request()->ip(), 'pending' => true], actor: $user);
         app(\App\Services\MailCenter::class)->welcome($user, pending: true);
         app(\App\Services\Notifier::class)->send('user.pending', "{$user->name} signed up", "{$user->email} is waiting for your approval.", "/support?user={$user->id}#users", [\App\Enums\Role::Developer]);
 
         return $answer;
+    }
+
+    /** Signed up through someone's share link: remember who brought them. */
+    private static function creditInvite(User $user, mixed $invite): void
+    {
+        $by = \App\Support\InviteToken::read(is_string($invite) ? $invite : null);
+        if ($by !== null && $by !== $user->id && User::query()->whereKey($by)->whereNull('removed_at')->exists()) {
+            $user->forceFill(['referred_by' => $by])->save();
+        }
     }
 }

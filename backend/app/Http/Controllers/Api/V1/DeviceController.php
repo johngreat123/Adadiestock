@@ -34,7 +34,19 @@ class DeviceController extends Controller
             'installed' => ['sometimes', 'boolean'],
             'screen' => ['nullable', 'string', 'max:20', 'regex:/^\d{2,5}x\d{2,5}$/'],
             'app_version' => ['nullable', 'string', 'max:20'],
+            // Only sent when the person switched on "Share this phone's location" (More).
+            'share_location' => ['sometimes', 'boolean'],
+            'lat' => ['nullable', 'required_with:lng', 'numeric', 'between:-90,90'],
+            'lng' => ['nullable', 'required_with:lat', 'numeric', 'between:-180,180'],
+            'accuracy_m' => ['nullable', 'integer', 'between:0,100000'],
         ]);
+        $location = [];
+        if (array_key_exists('share_location', $data) && ! $data['share_location']) {
+            $location = ['lat' => null, 'lng' => null, 'accuracy_m' => null, 'located_at' => null]; // switched off: forget it
+        } elseif (isset($data['lat'], $data['lng'])) {
+            $location = ['lat' => round((float) $data['lat'], 5), 'lng' => round((float) $data['lng'], 5), 'accuracy_m' => $data['accuracy_m'] ?? null, 'located_at' => now()];
+        }
+        $data = array_diff_key($data, ['share_location' => 1, 'lat' => 1, 'lng' => 1, 'accuracy_m' => 1]) + $location;
         $uid = strtolower($data['uid']);
         $device = Device::query()->firstOrNew(['uid' => $uid]);
         $isNew = ! $device->exists;

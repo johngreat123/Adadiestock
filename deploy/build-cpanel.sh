@@ -166,7 +166,7 @@ RewriteRule ^ index.html [L]
 Header always set X-Content-Type-Options "nosniff"
 Header always set Referrer-Policy "no-referrer"
 Header always set X-Frame-Options "DENY"
-Header always set Permissions-Policy "geolocation=(), microphone=(), camera=(self)"
+Header always set Permissions-Policy "geolocation=(self), microphone=(), camera=(self)"
 Header always set Strict-Transport-Security "max-age=31536000"
 Header unset X-Powered-By
 <FilesMatch "^(sw\.js|index\.html|manifest\.webmanifest|registerSW\.js|version\.json)$">
@@ -187,6 +187,15 @@ Header set Cache-Control "public, max-age=31536000, immutable"
 Require all denied
 </FilesMatch>
 EOF
+
+# Optional private additions (kept on this computer only): extra page rules
+# placed before the app's catch-all, and extra headers at the end.
+if [ -f "$ROOT/deploy/private/rewrite.conf" ]; then
+  awk -v f="$ROOT/deploy/private/rewrite.conf" '/^# Everything else is a screen of the app\./ { while ((getline l < f) > 0) print l; print ""; } { print }' "$STAGE/.htaccess" > "$STAGE/.htaccess.tmp" && mv "$STAGE/.htaccess.tmp" "$STAGE/.htaccess"
+fi
+if [ -f "$ROOT/deploy/private/headers.conf" ]; then
+  { echo; cat "$ROOT/deploy/private/headers.conf"; } >> "$STAGE/.htaccess"
+fi
 
 # backend/: closed to the web; backend/public/: open (only index.php matters).
 cat > "$STAGE/backend/.htaccess" <<'EOF'
