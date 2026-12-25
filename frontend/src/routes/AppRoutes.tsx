@@ -79,7 +79,7 @@ function Shell() {
   const nav = useVisibleNav()
   useHideOnScroll()
   return (
-    <div className="min-h-dvh pb-28">
+    <div className="min-h-dvh pb-28 tablet:pb-8 tablet:pl-(--rail)">
       <Outlet />
       <BottomNav items={nav} />
     </div>

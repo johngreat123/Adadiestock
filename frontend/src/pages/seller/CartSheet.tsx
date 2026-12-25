@@ -24,7 +24,20 @@ import { cartTotal, useCartStore } from '../../store/useCartStore'
  */
 export type SaleDone = { offline: false; id: number } | { offline: true; key: string }
 
+/** Phones and smaller tablets: the sale slides up from the bottom. */
 export default function CartSheet({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (result: SaleDone) => void }) {
+  return (
+    <BottomSheet open={open} onClose={onClose} title="New sale">
+      <CartBody onClose={onClose} onDone={onDone} />
+    </BottomSheet>
+  )
+}
+
+/**
+ * The sale itself. Shown in the sheet above, or always open beside the
+ * products on a tablet in landscape (`panel`: taller list, no sheet).
+ */
+export function CartBody({ onClose, onDone, panel = false }: { onClose?: () => void; onDone: (result: SaleDone) => void; panel?: boolean }) {
   const lines = useCartStore((s) => s.lines)
   const setQty = useCartStore((s) => s.setQty)
   const clear = useCartStore((s) => s.clear)
@@ -79,9 +92,9 @@ export default function CartSheet({ open, onClose, onDone }: { open: boolean; on
   }
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="New sale">
-      <div className="-mx-6 max-h-[44dvh] overflow-y-auto px-6">
-        {cart.length === 0 && <p className="py-6 text-center text-muted">No products ticked. Close this and tick the products sold.</p>}
+    <>
+      <div className={panel ? '-mx-5 min-h-0 flex-1 overflow-y-auto px-5' : '-mx-6 max-h-[44dvh] overflow-y-auto px-6'}>
+        {cart.length === 0 && <p className="py-6 text-center text-muted">{panel ? 'Tick the products sold — they appear here.' : 'No products ticked. Close this and tick the products sold.'}</p>}
         <ul className="flex flex-col gap-2.5">
           {cart.map(({ product, qty }) => {
             const stockErr = error?.errors[`product_${product.id}`]?.[0]
@@ -146,7 +159,7 @@ export default function CartSheet({ open, onClose, onDone }: { open: boolean; on
         className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-inverse text-[17px] font-medium text-white transition active:scale-[0.99] disabled:opacity-50">
         {busy ? 'Saving…' : 'Complete Sale'}
       </button>
-      <button type="button" onClick={() => { onClose(); navigate('/credit-sales/new') }} disabled={busy || cart.length === 0}
+      <button type="button" onClick={() => { onClose?.(); navigate('/credit-sales/new') }} disabled={busy || cart.length === 0}
         className="mt-2 flex h-12 w-full items-center justify-center rounded-full bg-cream-deep text-[15px] font-medium disabled:opacity-50">
         Sell on credit — customer pays in parts
       </button>
@@ -172,6 +185,6 @@ export default function CartSheet({ open, onClose, onDone }: { open: boolean; on
           <span className="text-[22px] font-semibold tabular-nums">{money(cartTotal(cart))}</span>
         </div>
       </ConfirmSheet>
-    </BottomSheet>
+    </>
   )
 }

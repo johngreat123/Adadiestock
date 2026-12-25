@@ -61,7 +61,7 @@ export function TourMode({ children }: { children: ReactNode }) {
 /** Sits just above the bottom tabs on every screen of the tour. */
 function TourBanner() {
   return createPortal(
-    <div data-tour-allow className="chrome-bottom fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+68px)] z-30 mx-auto max-w-(--app-w) px-3">
+    <div data-tour-allow className="chrome-bottom fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+68px)] z-30 mx-auto max-w-(--app-w) px-3 tablet:bottom-4 tablet:left-(--rail) tablet:max-w-[560px]">
       <div className="flex items-center gap-2 rounded-full bg-inverse py-1.5 pl-4 pr-1.5 text-white shadow-[0_12px_30px_rgb(28_28_28/0.3)]">
         <Eye className="size-4 shrink-0 text-sun" aria-hidden />
         <p className="min-w-0 flex-1 truncate text-[13px]">Just looking around</p>

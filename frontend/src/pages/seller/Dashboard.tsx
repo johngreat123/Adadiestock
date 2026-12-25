@@ -45,7 +45,7 @@ export default function Dashboard() {
       </header>
 
       <InstallCard />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 wide:grid-cols-3">
         {error && <ErrorCard message={error.message} onRetry={() => void reload()} />}
         {loading && !data && (
           <>

@@ -212,6 +212,10 @@ appears on the home screen. Computers see a "use your phone or tablet" page.
   This cannot be switched off on the live site. To test in a phone simulator
   (for example a Chrome mobile-view extension), use the app on the Mac
   (`http://localhost:5173` with `npm run dev`) before uploading.
+- **Turning the screen**: the installed app on a phone stays upright like a
+  native app; tablets turn freely (sidebar on the left, and the sale stays open
+  beside the products in landscape). A phone turned sideways in a browser shows
+  the normal app centred, never a warning.
 - **Guest tour**: people who are not signed in see the real app with sample
   figures and can move between the tabs. Any button, box or action asks them
   to sign in or create an account first; nothing is saved.

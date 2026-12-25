@@ -56,9 +56,10 @@ export function simulatorReason(): string | null {
   if (EMULATOR_GPU.test(chip)) return 'emulator-graphics'
   if (COMPUTER_GPU.test(chip) && !PHONE_GPU.test(chip)) return 'computer-graphics'
 
-  // A phone-sized page inside a much wider computer window.
+  // A phone-sized page inside a much wider computer window. Both screen sides
+  // are used, so a phone turned sideways (mid-turn sizes) never matches.
   const outer = window.outerWidth
-  if (outer > 0 && outer - Math.max(window.innerWidth, screen.width) > 160) return 'window'
+  if (outer > 0 && outer - Math.max(window.innerWidth, screen.width, screen.height) > 160) return 'window'
 
   // "Android"/"iPhone" in the browser name, but a computer system underneath.
   const platform = navigator.platform ?? ''
@@ -99,12 +100,14 @@ function blockedReason(): 'computer' | 'simulator' | null {
 export function DeviceGate({ children }: { children: ReactNode }) {
   const [blocked, setBlocked] = useState(blockedReason)
   // Switching a browser into phone mode after the page opened is caught too.
+  // Checked once the window has settled, so a phone or tablet being turned
+  // sideways is never mistaken for a simulator (no rotate notice, ever).
   useEffect(() => {
     if (!gateActive()) return
-    const check = () => setBlocked(blockedReason())
+    let t: ReturnType<typeof setTimeout> | undefined
+    const check = () => { clearTimeout(t); t = setTimeout(() => setBlocked(blockedReason()), 600) }
     window.addEventListener('resize', check)
-    window.addEventListener('orientationchange', check)
-    return () => { window.removeEventListener('resize', check); window.removeEventListener('orientationchange', check) }
+    return () => { clearTimeout(t); window.removeEventListener('resize', check) }
   }, [])
   if (!blocked) return children
 

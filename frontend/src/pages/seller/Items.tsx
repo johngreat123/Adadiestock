@@ -16,7 +16,7 @@ import { applyHeld, cacheProducts, cachedLookup, cachedProducts } from '../../se
 import { shop, type Product } from '../../services/shop'
 import { useAuthStore } from '../../store/useAuthStore'
 import { cartTotal, useCartStore } from '../../store/useCartStore'
-import CartSheet from './CartSheet'
+import CartSheet, { CartBody, type SaleDone } from './CartSheet'
 
 /**
  * Items (POS) — reference "Items" screen: search + filter, category chips,
@@ -85,8 +85,15 @@ export default function Items() {
     toggle(p)
   }
 
+  const saleDone = (result: SaleDone) => {
+    setCartOpen(false)
+    void products.reload()
+    navigate(result.offline ? `/sales/offline/${result.key}` : `/sales/${result.id}/receipt`)
+  }
+
   return (
-    <>
+    <div className="wide:grid wide:grid-cols-[minmax(0,3fr)_minmax(340px,2fr)] wide:items-start">
+    <div className="min-w-0">
       <FixedHead>
       <TopBar title="Items" refresh back={false} menu={<SyncStatus />} />
       <div className="px-5">
@@ -155,6 +162,14 @@ export default function Items() {
         </div>
       </div>
 
+    </div>
+
+      {/* Tablet landscape: the sale stays open on the right (60 / 40 split). */}
+      <aside aria-label="New sale" className="sticky top-0 hidden h-dvh flex-col border-l border-line bg-cream px-5 pt-[max(env(safe-area-inset-top),20px)] pb-5 wide:flex">
+        <h2 className="mb-3 text-[22px] font-semibold tracking-tight">New sale</h2>
+        <CartBody panel onDone={saleDone} />
+      </aside>
+
       {notice && (
         <p role="alert" className="float-above-nav fixed inset-x-0 bottom-[160px] z-30 mx-auto w-[calc(100%-40px)] max-w-[400px] rounded-[18px] bg-danger px-4 py-3 text-center text-[14px] font-medium text-white shadow-soft">
           {notice}
@@ -162,7 +177,7 @@ export default function Items() {
       )}
 
       {/* Action bar (reference: yellow "+" and black "Create Sale →") */}
-      <div className="float-above-nav fixed inset-x-0 bottom-[88px] z-20 mx-auto flex max-w-(--app-w) items-center gap-3 px-5">
+      <div className="float-above-nav fixed inset-x-0 bottom-[88px] z-20 mx-auto flex max-w-(--app-w) items-center gap-3 px-5 wide:hidden">
         <button type="button" onClick={() => setCartOpen(true)} disabled={count === 0}
           className="flex h-14 flex-1 items-center justify-between rounded-full bg-inverse pl-7 pr-6 text-[17px] font-medium text-white shadow-[0_10px_30px_rgb(28_28_28/0.25)] transition active:scale-[0.99] disabled:bg-ink/60">
           <span className="flex-1 text-center">
@@ -171,20 +186,16 @@ export default function Items() {
           <ArrowRight className="size-5" />
         </button>
       </div>
-      <div className="h-24" aria-hidden />
+      <div className="h-24 wide:hidden" aria-hidden />
 
-      <CartSheet open={cartOpen} onClose={() => setCartOpen(false)} onDone={(result) => {
-        setCartOpen(false)
-        void products.reload()
-        navigate(result.offline ? `/sales/offline/${result.key}` : `/sales/${result.id}/receipt`)
-      }} />
+      <CartSheet open={cartOpen} onClose={() => setCartOpen(false)} onDone={saleDone} />
 
 
       <ScanSheet open={scanOpen} onClose={() => setScanOpen(false)} onFound={(p) => {
         setScanOpen(false)
         if (!lines[p.id]) pick(p)
       }} />
-    </>
+    </div>
   )
 }
 
