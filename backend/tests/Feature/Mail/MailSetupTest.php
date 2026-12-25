@@ -110,3 +110,21 @@ it('takes a password typed straight into the table and encrypts it on first use'
     expect($stored)->not->toContain('typed-in-phpmyadmin')->and(Crypt::decryptString($stored))->toBe('typed-in-phpmyadmin');
     expect(MailSettings::current()['info_password'])->toBe('typed-in-phpmyadmin');
 });
+
+it('clears one entry of the email log, or all of it, for the developer only', function () {
+    $row = fn (string $subject) => MailLog::query()->create(['sender' => 'account', 'from_address' => 'it@shop.example', 'to' => ['a@shop.example'], 'subject' => $subject, 'status' => 'failed', 'error' => 'x', 'attachments' => 0]);
+    $one = $row('First');
+    $row('Second');
+    $row('Third');
+
+    actingAsRole(Role::Seller);
+    $this->deleteJson('/api/v1/system/mail/log')->assertForbidden();
+    expect(MailLog::query()->count())->toBe(3);
+
+    actingAsRole(Role::Developer);
+    $this->deleteJson("/api/v1/system/mail/log/{$one->id}")->assertOk()->assertJsonCount(2, 'data.log');
+    expect(MailLog::query()->whereKey($one->id)->exists())->toBeFalse();
+    $this->deleteJson('/api/v1/system/mail/log')->assertOk()->assertJsonCount(0, 'data.log');
+    expect(MailLog::query()->count())->toBe(0)
+        ->and(ActivityLog::query()->where('action', 'system.mail_log_cleared')->count())->toBe(2);
+});

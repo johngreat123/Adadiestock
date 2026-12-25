@@ -104,6 +104,8 @@ Route::middleware(['auth:sanctum', 'app.token', 'shop.open', 'password.changed',
     Route::put('system/mail', [DeveloperController::class, 'updateMail'])->middleware('throttle:20,1')->name('system.mail.update');
     Route::post('system/mail/check', [DeveloperController::class, 'checkMail'])->middleware('throttle:6,10')->name('system.mail.check');
     Route::delete('system/mail', [DeveloperController::class, 'resetMail'])->middleware('throttle:10,10')->name('system.mail.reset');
+    Route::delete('system/mail/log', [DeveloperController::class, 'clearMailLog'])->middleware('throttle:30,10')->name('system.mail.log.clear');
+    Route::delete('system/mail/log/{id}', [DeveloperController::class, 'clearMailLog'])->whereNumber('id')->middleware('throttle:60,10')->name('system.mail.log.delete');
     Route::post('system/mail/test', [DeveloperController::class, 'testMail'])->middleware('throttle:5,1')->name('system.mail.test');
     Route::post('system/news', [DeveloperController::class, 'news'])->middleware('throttle:5,10')->name('system.news');
     Route::get('system/backups/{name}', [DeveloperController::class, 'downloadBackup'])->middleware('throttle:10,1')->name('system.backups.download');

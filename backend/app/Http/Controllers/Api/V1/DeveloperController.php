@@ -97,6 +97,16 @@ class DeveloperController extends Controller
         return ApiResponse::ok($this->mailState());
     }
 
+    /** Clear one entry of the email log, or all of it. */
+    public function clearMailLog(Request $request, ActivityLogger $logger, ?int $id = null): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+        $removed = MailLog::clear($id);
+        $logger->log('system.mail_log_cleared', null, new: ['entry' => $id ?? 'all', 'removed' => $removed], actor: $request->user());
+
+        return ApiResponse::ok($this->mailState());
+    }
+
     /** Sign in to the mail server with one mailbox; nothing is sent. */
     public function checkMail(Request $request, ActivityLogger $logger): JsonResponse
     {

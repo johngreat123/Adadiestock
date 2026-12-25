@@ -30,6 +30,12 @@ class MailLog extends Model
         return ['to' => 'array', 'created_at' => 'datetime'];
     }
 
+    /** Remove one entry (by id) or the whole log; returns how many went. */
+    public static function clear(?int $id = null): int
+    {
+        return $id === null ? static::query()->delete() : static::query()->whereKey($id)->delete();
+    }
+
     /** @return array<string, mixed> */
     public function toSummary(): array
     {

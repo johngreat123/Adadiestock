@@ -363,6 +363,8 @@ export const system = {
   checkMail: (sender: 'account' | 'info') => api.post<MailSettings & { check: MailCheck }>('/system/mail/check', { sender }),
   /** Forget the email settings saved in the app (the server's own settings apply). */
   resetMail: () => api.delete<MailSettings>('/system/mail'),
+  /** Clear one entry of the email log, or all of it (no id). */
+  clearMailLog: (id?: number) => api.delete<MailSettings>(id ? `/system/mail/log/${id}` : '/system/mail/log'),
   news: (subject: string, body: string) => api.post<{ emails: number }>('/system/news', { subject, body }),
   release: () => api.get<ReleaseInfo>('/system/release'),
   updateRelease: (body: { auto_update?: boolean; notes?: string | null }) => api.put<ReleaseInfo>('/system/release', body),

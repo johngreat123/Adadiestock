@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AppNotification;
 use Illuminate\Support\Facades\Schedule;
 
 /*
@@ -17,5 +18,5 @@ Schedule::command('shopstock:reconcile-stock')->dailyAt('02:00')->withoutOverlap
 Schedule::command('shopstock:verify-audit')->dailyAt('02:15')->withoutOverlapping();
 
 // Old notifications are cleared after 60 days.
-Schedule::call(fn () => \App\Models\AppNotification::query()->where('created_at', '<', now()->subDays((int) config('shopstock.notifications.keep_days', 60)))->delete())
+Schedule::call(fn () => AppNotification::query()->where('created_at', '<', now()->subDays((int) config('shopstock.notifications.keep_days', 60)))->delete())
     ->dailyAt('03:00')->name('prune-notifications')->withoutOverlapping();

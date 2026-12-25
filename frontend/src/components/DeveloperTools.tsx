@@ -158,10 +158,22 @@ export function EmailSettingsCard() {
         {data.last_error && <p className="text-[12.5px] text-danger">Last problem ({shortDate(data.last_error.at)} {time(data.last_error.at)}): {data.last_error.error}</p>}
         {data.log && data.log.length > 0 && (
           <div>
-            <p className="mb-1 text-[13px] font-semibold">Recent emails</p>
+            <div className="mb-1 flex items-center justify-between">
+              <p className="text-[13px] font-semibold">Recent emails</p>
+              <button type="button" disabled={busy !== null}
+                onClick={() => { if (confirm('Clear the whole email log?')) void act('log-all', () => system.clearMailLog(), 'Email log cleared.') }}
+                className="flex h-8 items-center gap-1 rounded-full border border-line px-3 text-[12.5px] font-medium disabled:opacity-60">
+                {busy === 'log-all' ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} Clear all
+              </button>
+            </div>
             <ul className="divide-y divide-line text-[12.5px]">
               {data.log.slice(0, 8).map((l) => (
-                <li key={l.id} className="py-2">
+                <li key={l.id} className="relative py-2 pr-10">
+                  <button type="button" disabled={busy !== null} aria-label={`Remove “${l.subject}” from the log`}
+                    onClick={() => void act('log-' + l.id, () => system.clearMailLog(l.id), 'Removed from the log.')}
+                    className="absolute top-1.5 right-0 grid size-8 place-items-center rounded-full text-muted disabled:opacity-60">
+                    {busy === 'log-' + l.id ? <Loader2 className="size-4 animate-spin" /> : <X className="size-4" />}
+                  </button>
                   <span className={`mr-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${l.status === 'sent' ? 'bg-leaf text-leaf-ink' : l.status === 'failed' ? 'bg-danger-soft text-danger' : 'bg-cream-deep'}`}>{l.status === 'logged' ? 'not sent' : l.status}</span>
                   {l.subject} <span className="text-muted">· {l.at ? `${shortDate(l.at)} ${time(l.at)}` : ''} · to {l.to.join(', ')}</span>
                   {l.error && <span className="mt-0.5 block text-danger">{l.error}</span>}
