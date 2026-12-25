@@ -49,6 +49,8 @@ class AuthService
         if ($user === null) {
             Hash::check($password, '$2y$12$'.str_repeat('a', 53)); // even out response time
             $this->firewall->recordLoginFailure((string) request()->ip());
+            // Recorded (with the login masked) so support can see guessing from one network.
+            $this->logger->log('auth.login_failed', new: ['reason' => 'unknown account', 'login' => self::maskLogin($login)]);
             throw $this->invalidCredentials();
         }
 
@@ -138,5 +140,19 @@ class AuthService
     private function invalidCredentials(): BusinessRuleException
     {
         return new BusinessRuleException('Email, phone number or password is incorrect.', 'INVALID_CREDENTIALS', 401);
+    }
+
+    /** "ama@shop.com" → "am***@shop.com", "0240000001" → "024****01". */
+    public static function maskLogin(string $login): string
+    {
+        $login = trim(mb_substr($login, 0, 120));
+        if (str_contains($login, '@')) {
+            [$name, $domain] = explode('@', $login, 2);
+
+            return mb_substr($name, 0, 2).'***@'.$domain;
+        }
+        $len = mb_strlen($login);
+
+        return $len <= 5 ? str_repeat('*', $len) : mb_substr($login, 0, 3).str_repeat('*', $len - 5).mb_substr($login, -2);
     }
 }
