@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Enums\MovementType;
 use App\Models\Product;
+use App\Support\CurrentShop;
 use App\Support\Pricing;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +24,7 @@ class ReportService
     public function sales(Carbon $from, Carbon $to, bool $withCost): array
     {
         $range = [$from->copy()->startOfDay(), $to->copy()->endOfDay()];
-        $lines = fn () => DB::table('sale_items as si')
+        $lines = fn () => CurrentShop::scope(DB::table('sale_items as si'), 'si.shop_id')
             ->join('sales as s', 's.id', '=', 'si.sale_id')
             ->whereBetween('s.sold_at', $range);
 
@@ -71,7 +73,7 @@ class ReportService
             ->map(fn ($r) => ['id' => (int) $r->id, 'name' => $r->name, 'size' => $r->size, 'units' => (int) $r->units, 'total' => $this->money($r->total)])
             ->all();
 
-        $byPayment = DB::table('sales as s')
+        $byPayment = CurrentShop::scope(DB::table('sales as s'), 's.shop_id')
             ->join('sale_items as si', 'si.sale_id', '=', 's.id')
             ->whereBetween('s.sold_at', $range)
             ->groupBy('s.payment_method')
@@ -113,19 +115,19 @@ class ReportService
             ->orderBy('category_id')->orderBy('name')->get();
 
         // Sold so far (net of returns): pieces and money actually received.
-        $sold = DB::table('sale_items')
+        $sold = CurrentShop::scope(DB::table('sale_items'), 'sale_items.shop_id')
             ->groupBy('product_id')
             ->selectRaw('product_id, SUM(qty - returned_qty) AS qty, SUM(line_total - returned_amount) AS value')
             ->get()->keyBy('product_id');
         // Received so far: every delivery counted in (Add stock and opening stock).
-        $received = DB::table('stock_movements')->where('type', \App\Enums\MovementType::GoodsIn->value)
+        $received = CurrentShop::scope(DB::table('stock_movements'), 'stock_movements.shop_id')->where('type', MovementType::GoodsIn->value)
             ->groupBy('product_id')->selectRaw('product_id, SUM(qty) AS qty')->pluck('qty', 'product_id');
 
         // Out on lease (taken by customers who pay in parts).
-        $leased = DB::table('lease_items')->groupBy('product_id')->selectRaw('product_id, SUM(qty) AS qty')->pluck('qty', 'product_id');
+        $leased = CurrentShop::scope(DB::table('lease_items'), 'lease_items.shop_id')->groupBy('product_id')->selectRaw('product_id, SUM(qty) AS qty')->pluck('qty', 'product_id');
 
         // Everything else that changed the shelf: damaged, lost/found, stock counts.
-        $other = DB::table('stock_movements')->whereIn('type', ['damage', 'adjustment', 'reversal'])
+        $other = CurrentShop::scope(DB::table('stock_movements'), 'stock_movements.shop_id')->whereIn('type', ['damage', 'adjustment', 'reversal'])
             ->groupBy('product_id')->selectRaw('product_id, SUM(qty) AS qty')->pluck('qty', 'product_id');
 
         $rows = $products->map(function (Product $p) use ($withCost, $sold, $received, $leased, $other) {

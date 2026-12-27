@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Support\Phone;
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\MeResource;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\MailCenter;
+use App\Services\Notifier;
 use App\Services\ShopInstaller;
 use App\Support\ApiResponse;
+use App\Support\InviteToken;
+use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -51,6 +55,7 @@ class SetupController extends Controller
         }
 
         $data = $request->validate([
+            // Everyone names their own shop (nullable only for older app versions; they are asked after signing in).
             'shop' => [$first ? 'required' : 'nullable', 'string', 'min:2', 'max:80'],
             'name' => ['required', 'string', 'min:2', 'max:100'],
             'email' => ['required', 'email', 'max:255'],
@@ -91,7 +96,7 @@ class SetupController extends Controller
         }
 
         $logger->log('auth.registered', $owner, new: ['ip' => $request->ip(), 'first' => true], actor: $owner);
-        app(\App\Services\MailCenter::class)->welcome($owner, pending: false);
+        app(MailCenter::class)->welcome($owner, pending: false);
         $minutes = config('sanctum.expiration');
         $expiresAt = $minutes ? now()->addMinutes((int) $minutes) : null;
         $token = $owner->createToken('web', ['*'], $expiresAt);
@@ -128,8 +133,8 @@ class SetupController extends Controller
         $user = $this->installer->registerPending($data);
         self::creditInvite($user, request()->input('invite'));
         $logger->log('auth.registered', $user, new: ['ip' => request()->ip(), 'pending' => true], actor: $user);
-        app(\App\Services\MailCenter::class)->welcome($user, pending: true);
-        app(\App\Services\Notifier::class)->send('user.pending', "{$user->name} signed up", "{$user->email} is waiting for your approval.", "/support?user={$user->id}#users", [\App\Enums\Role::Developer]);
+        app(MailCenter::class)->welcome($user, pending: true);
+        app(Notifier::class)->send('user.pending', "{$user->name} signed up", "{$user->email} is waiting for your approval.", "/support?user={$user->id}#users", [Role::Developer]);
 
         return $answer;
     }
@@ -137,7 +142,7 @@ class SetupController extends Controller
     /** Signed up through someone's share link: remember who brought them. */
     private static function creditInvite(User $user, mixed $invite): void
     {
-        $by = \App\Support\InviteToken::read(is_string($invite) ? $invite : null);
+        $by = InviteToken::read(is_string($invite) ? $invite : null);
         if ($by !== null && $by !== $user->id && User::query()->whereKey($by)->whereNull('removed_at')->exists()) {
             $user->forceFill(['referred_by' => $by])->save();
         }

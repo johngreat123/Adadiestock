@@ -6,7 +6,10 @@ use App\Models\ActivityLog;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductPriceHistory;
+use App\Models\User;
 use App\Services\StockLedger;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -32,7 +35,7 @@ function giveStock(Product $product, int $qty): void
     DB::transaction(function () use ($product, $qty) {
         $ledger = app(StockLedger::class);
         $locked = $ledger->lockFor([$product->id])->first();
-        $ledger->record($locked, $qty, MovementType::GoodsIn, $locked, \App\Models\User::query()->firstOrFail());
+        $ledger->record($locked, $qty, MovementType::GoodsIn, $locked, User::query()->firstOrFail());
     });
 }
 
@@ -91,10 +94,11 @@ it('rejects a barcode or SKU that another product already uses', function () {
 });
 
 it('enforces barcode and SKU uniqueness in the database too', function () {
+    actingAsRole(Role::Seller); // within one shop
     $a = Product::factory()->create(['barcode' => '111']);
 
-    expect(fn () => Product::factory()->create(['barcode' => '111']))->toThrow(\Illuminate\Database\UniqueConstraintViolationException::class);
-    expect(fn () => Product::factory()->create(['sku' => $a->sku]))->toThrow(\Illuminate\Database\UniqueConstraintViolationException::class);
+    expect(fn () => Product::factory()->create(['barcode' => '111']))->toThrow(UniqueConstraintViolationException::class);
+    expect(fn () => Product::factory()->create(['sku' => $a->sku]))->toThrow(UniqueConstraintViolationException::class);
 });
 
 // --- Acceptance #6: price changes go to price history and the audit log ---
@@ -126,7 +130,7 @@ it('keeps price history append-only', function () {
     $product = Product::factory()->create(['selling_price' => '50.00']);
     $this->patchJson("/api/v1/products/{$product->id}", ['selling_price' => '60.00']);
 
-    expect(fn () => DB::table('product_price_history')->update(['new_price' => '1.00']))->toThrow(\Illuminate\Database\QueryException::class, 'append-only');
+    expect(fn () => DB::table('product_price_history')->update(['new_price' => '1.00']))->toThrow(QueryException::class, 'append-only');
 });
 
 // --- Acceptance #9: archive, not delete, once there is history ---

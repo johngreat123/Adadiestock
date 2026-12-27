@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Support\ApiResponse;
+use App\Support\CurrentShop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -20,6 +21,9 @@ class ActivityLogController extends Controller
         $request->validate(['before_id' => ['nullable', 'integer'], 'action' => ['nullable', 'string', 'max:60']]);
 
         $rows = ActivityLog::query()->with('user:id,name,role')
+            // A shop person sees their own shop's trail, plus their own older entries.
+            ->when(CurrentShop::active(), fn ($q) => $q->where(fn ($q) => $q->where('shop_id', CurrentShop::id())
+                ->orWhere(fn ($q) => $q->whereNull('shop_id')->where('user_id', $request->user()->id))))
             ->when($request->filled('before_id'), fn ($q) => $q->where('id', '<', $request->integer('before_id')))
             ->when($request->filled('action'), fn ($q) => $q->where('action', 'like', addcslashes((string) $request->input('action'), '%_\\').'%'))
             ->orderByDesc('id')->limit(50)->get()

@@ -8,6 +8,7 @@ use App\Support\Phone;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -78,6 +79,7 @@ class User extends Authenticatable
             'limits_until' => 'datetime',
             'blocked_until' => 'datetime',
             'referred_by' => 'integer',
+            'shop_id' => 'integer',
             'invites_shared' => 'integer',
             'invite_opens' => 'integer',
             'password' => 'hashed',
@@ -149,6 +151,11 @@ class User extends Authenticatable
     public function isLocked(): bool
     {
         return $this->locked_until !== null && $this->locked_until->isFuture();
+    }
+
+    public function shop(): BelongsTo
+    {
+        return $this->belongsTo(Shop::class);
     }
 
     public function hasRoleType(Role ...$roles): bool

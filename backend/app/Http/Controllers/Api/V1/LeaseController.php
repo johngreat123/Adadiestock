@@ -9,6 +9,7 @@ use App\Models\LeaseItem;
 use App\Models\LeasePayment;
 use App\Services\LeaseService;
 use App\Support\ApiResponse;
+use App\Support\CurrentShop;
 use App\Support\Pricing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -60,7 +61,7 @@ class LeaseController extends Controller
             'customer_phone' => ['nullable', 'string', 'max:20'],
             'note' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
-            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'items.*.product_id' => ['required', 'integer', CurrentShop::exists('products')],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:100000'],
             'deposit' => self::MONEY,
             'next_due_date' => ['nullable', 'date_format:Y-m-d'],

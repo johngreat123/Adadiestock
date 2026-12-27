@@ -5,6 +5,7 @@ import { applyLayout } from './lib/layout'
 import { BrowserRouter } from 'react-router-dom'
 import { DeviceGate } from './components/DeviceGate'
 import { MaintenanceGate } from './components/Maintenance'
+import { ShopGate } from './components/ShopGate'
 import { InstallPrompt } from './components/InstallPrompt'
 import { ShareAppSheet } from './components/ShareAppSheet'
 import { EmailSheet } from './components/EmailSheet'
@@ -59,10 +60,12 @@ export default function App() {
   return (
     <DeviceGate>
       <MaintenanceGate>
-        <BrowserRouter>
-          <AppRoutes />
-          {ready && <NotificationToast />}
-        </BrowserRouter>
+        <ShopGate>
+          <BrowserRouter>
+            <AppRoutes />
+            {ready && <NotificationToast />}
+          </BrowserRouter>
+        </ShopGate>
       </MaintenanceGate>
       <InstallPrompt />
       <UpdatePrompt />

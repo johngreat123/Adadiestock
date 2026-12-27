@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class LeasePayment extends Model
 {
+    use Concerns\BelongsToShop;
+
+    /** Where a new row takes its shop from when no shop is signed in. */
+    protected string $shopParent = 'lease';
+
     protected $guarded = ['*'];
 
     protected function casts(): array
@@ -17,5 +22,10 @@ class LeasePayment extends Model
     public function receiver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by');
+    }
+
+    public function lease(): BelongsTo
+    {
+        return $this->belongsTo(Lease::class);
     }
 }

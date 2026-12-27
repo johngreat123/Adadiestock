@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\StockAdjustment;
 use App\Services\StockAdjustmentService;
 use App\Support\ApiResponse;
+use App\Support\CurrentShop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -35,7 +36,7 @@ class StockAdjustmentController extends Controller
     {
         abort_unless($request->user()->can(Permission::StockAdjust->value), 403);
         $data = $request->validate([
-            'product_id' => ['required', 'integer', Rule::exists('products', 'id')],
+            'product_id' => ['required', 'integer', CurrentShop::exists('products')],
             'type' => ['required', Rule::in(['damage', 'found', 'count_correction', 'other'])],
             'qty' => ['required', 'integer', 'not_in:0', 'min:-100000', 'max:100000'],
             'reason' => ['required', 'string', 'min:3', 'max:255'],
@@ -61,7 +62,7 @@ class StockAdjustmentController extends Controller
         $data = $request->validate([
             'reason' => ['nullable', 'string', 'max:120'],
             'items' => ['required', 'array', 'min:1', 'max:500'],
-            'items.*.product_id' => ['required', 'integer', 'distinct', Rule::exists('products', 'id')],
+            'items.*.product_id' => ['required', 'integer', 'distinct', CurrentShop::exists('products')],
             'items.*.counted' => ['required', 'integer', 'min:0', 'max:100000'],
         ]);
 

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\Role;
 use App\Models\Setting;
+use App\Models\Shop;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Artisan;
@@ -81,6 +82,7 @@ class ShopInstaller
             ]);
             $owner->must_change_password = false;
             $owner->assignAppRole(Role::Seller);
+            self::giveShop($owner, $data['shop']);
 
             return $owner;
         });
@@ -102,6 +104,10 @@ class ShopInstaller
             $user->is_active = false;
             $user->must_change_password = false;
             $user->assignAppRole(Role::Seller);
+            // Named a shop when signing up: it is ready once they are approved.
+            if (filled($data['shop'] ?? null)) {
+                self::giveShop($user, (string) $data['shop']);
+            }
 
             return $user;
         });
@@ -146,9 +152,12 @@ class ShopInstaller
                 Setting::put($key, $key === 'business_name' ? $data['shop'] : $value, null);
             }
 
+            $owner = $this->account($data['owner_name'], $data['owner_email'], $data['owner_phone'] ?? null, Role::Seller);
+            self::giveShop(User::query()->where('email', mb_strtolower(trim($data['owner_email'])))->firstOrFail(), $data['shop']);
+
             return [
                 'developer' => $this->account($data['developer_name'], $data['developer_email'], null, Role::Developer),
-                'owner' => $this->account($data['owner_name'], $data['owner_email'], $data['owner_phone'] ?? null, Role::Seller),
+                'owner' => $owner,
             ];
         });
     }
@@ -170,6 +179,15 @@ class ShopInstaller
             ['label' => 'bootstrap/cache folder is writable', 'ok' => $writable(base_path('bootstrap/cache'))],
             ['label' => 'Database connection works', 'ok' => $this->databaseReachable()],
         ];
+    }
+
+    /** A new person's own shop (no audit entry: the sign-up itself is logged). */
+    public static function giveShop(User $user, string $name): Shop
+    {
+        $shop = Shop::query()->create(['name' => mb_substr(trim($name), 0, 80), 'owner_id' => $user->id]);
+        $user->forceFill(['shop_id' => $shop->id])->save();
+
+        return $shop;
     }
 
     private function account(string $name, string $email, ?string $phone, Role $role): string

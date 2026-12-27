@@ -31,7 +31,7 @@ class LiveEvents
     public static function activity(int &$after, ?User $viewer, bool $everything = false, int $limit = 100): array
     {
         $rows = ActivityLog::query()->where('id', '>', $after)->orderBy('id')->limit($limit)
-            ->get(['id', 'user_id', 'action', 'subject_type', 'subject_id', 'created_at']);
+            ->get(['id', 'user_id', 'shop_id', 'action', 'subject_type', 'subject_id', 'created_at']);
         $after = (int) ($rows->last()?->id ?? $after);
 
         return $rows->filter(fn (ActivityLog $l) => $everything || self::forPhone($l, $viewer))->map(fn (ActivityLog $l) => [
@@ -50,7 +50,9 @@ class LiveEvents
         }
         foreach (self::SHOP as $prefix) {
             if (str_starts_with($l->action, $prefix)) {
-                return true;
+                // Support switches (layout, access, maintenance) are for everyone;
+                // anything else only for the people of the shop it happened in.
+                return str_starts_with($l->action, 'system.') || ($l->shop_id !== null && $l->shop_id === $viewer?->shop_id);
             }
         }
 

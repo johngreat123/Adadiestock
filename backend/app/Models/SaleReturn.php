@@ -10,6 +10,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class SaleReturn extends Model
 {
+    use Concerns\BelongsToShop;
+
+    /** Where a new row takes its shop from when no shop is signed in. */
+    protected string $shopParent = 'sale';
+
     public const UPDATED_AT = null;
 
     protected $guarded = ['*'];

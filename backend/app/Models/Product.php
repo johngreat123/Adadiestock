@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * Catalogue item. stock_on_hand is NOT fillable: it changes only through the
@@ -22,10 +23,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $stock_on_hand
  * @property int $reorder_level
  * @property bool $is_active
- * @property \Illuminate\Support\Carbon|null $archived_at
+ * @property Carbon|null $archived_at
  */
 class Product extends Model
 {
+    use Concerns\BelongsToShop;
+
     /** @use HasFactory<ProductFactory> */
     use HasFactory;
 

@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\Setting;
+use App\Support\CurrentShop;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
@@ -75,7 +75,7 @@ class ReportFiles
     {
         return Pdf::loadView($view, [
             'report' => $report,
-            'shop' => (string) Setting::get('business_name'),
+            'shop' => CurrentShop::name(),
             'printed' => now()->format('j M Y, H:i'),
         ])->setPaper('a4', $landscape ? 'landscape' : 'portrait')->output();
     }

@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Models\ActivityLog;
+use App\Models\Shop;
 use App\Models\User;
+use App\Support\CurrentShop;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -18,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  */
 class ActivityLogger
 {
-    public function __construct(private readonly ?\Illuminate\Http\Request $request = null) {}
+    public function __construct(private readonly ?Request $request = null) {}
 
     /**
      * @param  array<string, mixed>|null  $old
@@ -49,7 +52,9 @@ class ActivityLogger
             $hash = self::hashEntry($prevHash, $entry);
 
             $log = new ActivityLog;
-            $log->forceFill($entry + ['prev_hash' => $prevHash, 'hash' => $hash])->save();
+            // shop_id is kept beside the chained fields: it says whose shop it was, and is not part of the hash.
+            $shop = CurrentShop::id() ?: ($subject instanceof Shop ? $subject->id : ($subject?->getAttribute('shop_id') ?: null));
+            $log->forceFill($entry + ['prev_hash' => $prevHash, 'hash' => $hash, 'shop_id' => $shop])->save();
 
             DB::table('audit_chain_head')->where('id', 1)->update(['last_hash' => $hash]);
 

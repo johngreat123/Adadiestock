@@ -13,6 +13,12 @@ export function rememberShopName(name: string): void {
 export function useShopName(): string {
   const [name, setName] = useState(() => localStorage.getItem(KEY) || 'ShopStock')
   const canRead = useAuthStore((s) => s.can('settings.manage'))
+  // The person's own shop, as the server says who they are.
+  const own = useAuthStore((s) => s.user?.shop?.name)
+  const signedIn = useAuthStore((s) => !!s.user)
+  useEffect(() => {
+    if (own) { rememberShopName(own); setName(own) } else if (signedIn) setName('ShopStock') // never another person's name
+  }, [own, signedIn])
 
   useEffect(() => {
     if (!canRead) return

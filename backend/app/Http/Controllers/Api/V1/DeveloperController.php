@@ -7,7 +7,7 @@ use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\MailLog;
 use App\Models\Product;
-use App\Models\Setting;
+use App\Models\Shop;
 use App\Models\User;
 use App\Services\AccountService;
 use App\Services\ActivityLogger;
@@ -44,7 +44,8 @@ class DeveloperController extends Controller
         $this->authorizeAdmin($request);
 
         return ApiResponse::ok([
-            'name' => (string) Setting::get('business_name'),
+            'name' => ($n = Shop::query()->count()).($n === 1 ? ' shop' : ' shops'),
+            'shops' => $n,
             'owners' => User::query()->where('role', '!=', Role::Developer->value)->whereNull('removed_at')->orderBy('name')->get()
                 ->map(fn (User $u) => [
                     'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone,

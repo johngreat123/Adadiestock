@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * Stock counted in on a given day. Saving it is final: the good
@@ -12,11 +13,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * @property int $id
  * @property string $reference
- * @property \Illuminate\Support\Carbon $received_on
+ * @property Carbon $received_on
  * @property int $received_by
  */
 class GoodsReceipt extends Model
 {
+    use Concerns\BelongsToShop;
+
     protected $fillable = ['received_on', 'notes'];
 
     protected function casts(): array

@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Category extends Model
 {
+    use Concerns\BelongsToShop;
+
     /** @use HasFactory<CategoryFactory> */
     use HasFactory;
 

@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\Permission;
-use App\Models\Setting;
-use Barryvdh\DomPDF\Facade\Pdf;
 use App\Http\Controllers\Controller;
 use App\Services\ReportService;
 use App\Support\ApiResponse;
+use App\Support\CurrentShop;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -78,7 +78,7 @@ class ReportController extends Controller
     {
         return Pdf::loadView($view, [
             'report' => $report,
-            'shop' => (string) Setting::get('business_name'),
+            'shop' => CurrentShop::name(),
             'printed' => now()->format('j M Y, H:i'),
         ])->setPaper('a4', $landscape ? 'landscape' : 'portrait')->download($filename);
     }

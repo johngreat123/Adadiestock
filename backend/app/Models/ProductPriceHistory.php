@@ -11,6 +11,11 @@ use LogicException;
  */
 class ProductPriceHistory extends Model
 {
+    use Concerns\BelongsToShop;
+
+    /** Where a new row takes its shop from when no shop is signed in. */
+    protected string $shopParent = 'product';
+
     public const UPDATED_AT = null;
 
     protected $table = 'product_price_history';

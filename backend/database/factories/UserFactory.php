@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\Role;
 use App\Models\User;
+use App\Services\ShopInstaller;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -52,5 +53,15 @@ class UserFactory extends Factory
     public function seller(): static
     {
         return $this->role(Role::Seller);
+    }
+
+    /** A seller with a shop of their own. */
+    public function withShop(): static
+    {
+        return $this->afterCreating(function (User $user) {
+            if ($user->shop_id === null) {
+                ShopInstaller::giveShop($user, $user->name."'s shop");
+            }
+        });
     }
 }

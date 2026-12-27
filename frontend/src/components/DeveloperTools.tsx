@@ -30,7 +30,7 @@ export function ShopOverviewCard() {
   if (!data) return null
   const c = data.counts
   return (
-    <Card title={data.name || 'The shop'} icon={<Store className="size-5" />} note="Everything in this shop, at a glance">
+    <Card title={data.name || 'The shop'} icon={<Store className="size-5" />} note="All shops together, at a glance">
       <div className="grid grid-cols-3 gap-2 text-center">
         {[[c.products, 'Products'], [c.pieces, 'Pieces in stock'], [c.categories, 'Categories'], [c.deliveries, 'Deliveries'], [c.sales, 'Sales'], [money(c.sales_value), 'Sold value']].map(([v, l]) => (
           <div key={String(l)} className="rounded-2xl bg-cream-deep px-2 py-2.5">
@@ -49,6 +49,57 @@ export function ShopOverviewCard() {
           </li>
         ))}
       </ul>
+    </Card>
+  )
+}
+
+/* ------------------------------ Every shop ----------------------------- */
+
+/** Each person has their own shop. Hide one (its people cannot open it; nothing is lost) or remove it with everything in it. */
+export function ShopsCard() {
+  const { data, reload } = useApi(() => system.shops(), [])
+  const [busy, setBusy] = useState<string | null>(null)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  if (!data) return null
+
+  async function act(key: string, fn: () => Promise<unknown>, ok: string) {
+    setBusy(key); setNote(null)
+    try { await fn(); await reload(); setNote({ ok: true, text: ok }) } catch (e) { setNote({ ok: false, text: msg(e) }) } finally { setBusy(null) }
+  }
+  const hide = (id: number, name: string) => {
+    const reason = prompt(`Close "${name}" for now? Its people cannot open it until you show it again. Nothing is lost.\n\nReason they will see (optional):`)
+    if (reason !== null) void act('hide-' + id, () => system.hideShop(id, reason.trim()), `${name} is hidden.`)
+  }
+  const remove = (id: number, name: string) => {
+    const typed = prompt(`Remove "${name}" and EVERYTHING in it (products, photos, stock, sales, credit sales)? This cannot be undone.\n\nType the shop name to confirm:`)
+    if (typed !== null) void act('remove-' + id, () => system.removeShop(id, typed), `${name} was removed.`)
+  }
+
+  return (
+    <Card title={`Shops (${data.length})`} icon={<Store className="size-5" />} note="Each person sees only their own shop">
+      {data.length === 0 && <p className="text-[13.5px] text-muted">No shops yet. People create theirs when they first sign in.</p>}
+      <ul className="divide-y divide-line">
+        {data.map((s) => (
+          <li key={s.id} className="py-3">
+            <div className="flex items-start justify-between gap-2">
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-semibold">{s.name}</span>
+                <span className="block truncate text-[12.5px] text-muted">{s.owner ? `${s.owner.name} · ${s.owner.phone ?? s.owner.email}` : 'No owner'}</span>
+                <span className="block text-[12.5px] text-muted">{s.products} products · {s.sales} sales · {money(Number(s.sales_value))}{s.users > 1 ? ` · ${s.users} people` : ''}</span>
+                {s.hidden && <span className="mt-1 block text-[12.5px] text-danger">Hidden{s.hidden_reason ? `: ${s.hidden_reason}` : ''}</span>}
+              </span>
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${s.hidden ? 'bg-danger-soft text-danger' : 'bg-leaf text-leaf-ink'}`}>{s.hidden ? 'Hidden' : 'Open'}</span>
+            </div>
+            <div className="mt-2 flex gap-2">
+              {s.hidden
+                ? <button type="button" disabled={busy !== null} onClick={() => void act('show-' + s.id, () => system.showShop(s.id), `${s.name} is open again.`)} className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-medium disabled:opacity-60">{busy === 'show-' + s.id ? <Loader2 className="size-3.5 animate-spin" /> : <Eye className="size-3.5" />} Show</button>
+                : <button type="button" disabled={busy !== null} onClick={() => hide(s.id, s.name)} className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-medium disabled:opacity-60">{busy === 'hide-' + s.id ? <Loader2 className="size-3.5 animate-spin" /> : <EyeOff className="size-3.5" />} Hide</button>}
+              <button type="button" disabled={busy !== null} onClick={() => remove(s.id, s.name)} className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-danger disabled:opacity-60">{busy === 'remove-' + s.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} Remove</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {note && <p role="status" className={`mt-2 rounded-2xl px-3 py-2 text-[13.5px] ${note.ok ? 'bg-leaf text-leaf-ink' : 'bg-danger-soft text-danger'}`}>{note.text}</p>}
     </Card>
   )
 }

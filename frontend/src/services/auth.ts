@@ -19,7 +19,17 @@ export interface Me {
   layout?: import('../lib/layout').Layout
   /** Set by support: the app shows a "back soon" screen instead of working. */
   maintenance?: { message: string; until: string | null } | null
+  /** Their own shop (each person has one; nobody sees another's). Null until they create it. */
+  shop?: ShopInfo | null
+  /** No shop yet: the app asks them to create one. */
+  needs_shop?: boolean
+  /** Email confirmed with a 6-digit code: needed to email data, export it or close the account. */
+  email_verified?: boolean
 }
+
+export interface ShopInfo { id: number; name: string; hidden: boolean; hidden_reason: string | null }
+
+export interface EmailCodeSent { verified: boolean; sent_to?: string; minutes?: number; resend_in: number; local_code?: string }
 
 export interface LoginResult {
   token: string
@@ -59,7 +69,14 @@ export const authService = {
   register: (data: RegisterInput) => api.post<RegisterResult>('/setup', data),
   signupStatus: () => api.get<SignupStatus>('/setup'),
   me: () => api.get<Me>('/auth/me'),
-  forgot: (login: string) => api.post<{ sent: boolean; minutes: number }>('/auth/forgot', { login }),
+  forgot: (login: string) => api.post<{ sent: boolean; minutes: number; resend_in?: number }>('/auth/forgot', { login }),
+  /** Create my own shop (once). */
+  createShop: (name: string) => api.post<{ user: Me }>('/shop', { name }),
+  /** Email me a 6-digit code to confirm my email (one each 30 seconds). */
+  sendEmailCode: () => api.post<EmailCodeSent>('/me/email/code'),
+  verifyEmail: (code: string) => api.post<{ user: Me }>('/me/email/verify', { code }),
+  /** Close my account for good (my shop goes with it). */
+  closeAccount: (password: string) => api.delete<{ closed: boolean }>('/me', { password, confirm: 'DELETE' }),
   reset: (login: string, code: string, password: string, password_confirmation: string) =>
     api.post<{ reset: boolean }>('/auth/reset', { login, code, password, password_confirmation }),
   logout: () => api.post<null>('/auth/logout'),

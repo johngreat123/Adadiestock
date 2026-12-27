@@ -39,7 +39,8 @@ export default function Register() {
   const [pendingName, setPendingName] = useState<string | null>(null)
 
   const s = status.data
-  const steps: StepKey[] = s?.first ? ['shop', 'you', 'login', 'password'] : ['you', 'login', 'password']
+  // Everyone names their own shop: each person has one and sees only it.
+  const steps: StepKey[] = ['shop', 'you', 'login', 'password']
   const key = steps[Math.min(step, steps.length - 1)]!
   const last = step >= steps.length - 1
   const set = (k: keyof RegisterInput, v: string) => {
@@ -125,7 +126,7 @@ export default function Register() {
       </div>
 
       <div className="mt-4">
-        <p className="text-[16px] text-ink-soft">{s?.first ? 'Welcome 👋 Set up your shop' : 'Welcome 👋'}</p>
+        <p className="text-[16px] text-ink-soft">Welcome 👋 Set up your shop</p>
         <h1 className="mt-1 text-[34px] font-semibold leading-[1.05] tracking-[-0.03em]">Create your<br />account</h1>
       </div>
 

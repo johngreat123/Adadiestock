@@ -356,6 +356,12 @@ export const system = {
   migrate: () => api.post<{ ran: string[]; message: string }>('/system/migrate'),
   unblock: (ip: string) => api.post<{ ip: string }>('/system/unblock', { ip }),
   shop: () => api.get<ShopOverview>('/system/shop'),
+  /** Every shop (each person has their own). */
+  shops: () => api.get<ShopRow[]>('/system/shops'),
+  hideShop: (id: number, reason: string) => api.post<unknown>(`/system/shops/${id}/hide`, { reason: reason || null }),
+  showShop: (id: number) => api.post<unknown>(`/system/shops/${id}/show`),
+  /** Remove a shop and everything in it; its name must be typed to confirm. */
+  removeShop: (id: number, confirm: string) => api.delete<{ removed: Record<string, number> }>(`/system/shops/${id}`, { confirm }),
   mail: () => api.get<MailSettings>('/system/mail'),
   updateMail: (body: Partial<MailSettingsInput>) => api.put<MailSettings>('/system/mail', body),
   testMail: (to: string, sender: 'account' | 'info') => api.post<MailSettings>('/system/mail/test', { to, sender }),
@@ -378,6 +384,12 @@ export const system = {
 }
 
 export type DangerAction = 'zero_stock' | 'clear_sales' | 'delete_products' | 'empty_all'
+
+export interface ShopRow {
+  id: number; name: string; hidden: boolean; hidden_reason: string | null; hidden_at: string | null; created_at: string | null
+  owner: { id: number; name: string; email: string; phone: string | null } | null
+  users: number; products: number; sales: number; sales_value: string
+}
 
 export interface ShopOverview {
   name: string

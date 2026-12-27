@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Services\ActivityLogger;
 use App\Support\ApiResponse;
+use App\Support\CurrentShop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ class SettingController extends Controller
     {
         abort_unless($request->user()->can(Permission::SettingsManage->value), 403);
 
-        return ApiResponse::ok(Setting::allValues());
+        return ApiResponse::ok(self::values());
     }
 
     public function update(Request $request): JsonResponse
@@ -33,17 +34,22 @@ class SettingController extends Controller
             'business_name' => ['sometimes', 'string', 'min:2', 'max:80'],
         ]);
 
-        DB::transaction(function () use ($data, $request) {
-            $before = Setting::allValues();
-            foreach ($data as $key => $value) {
-                if ($before[$key] === $value) {
-                    continue;
-                }
-                Setting::put($key, $value, $request->user()->id);
-                $this->logger->log('settings.updated', old: [$key => $before[$key]], new: [$key => $value]);
+        DB::transaction(function () use ($data) {
+            // The business name is the person's own shop's name.
+            $shop = CurrentShop::shop();
+            if ($shop !== null && isset($data['business_name']) && $shop->name !== trim($data['business_name'])) {
+                $old = $shop->name;
+                $shop->forceFill(['name' => trim($data['business_name'])])->save();
+                $this->logger->log('settings.updated', $shop, old: ['business_name' => $old], new: ['business_name' => $shop->name]);
             }
         });
 
-        return ApiResponse::ok(Setting::allValues());
+        return ApiResponse::ok(self::values());
+    }
+
+    /** @return array<string, mixed> */
+    private static function values(): array
+    {
+        return ['business_name' => CurrentShop::name()] + Setting::allValues();
     }
 }

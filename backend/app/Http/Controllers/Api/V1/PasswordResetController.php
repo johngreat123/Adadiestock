@@ -26,17 +26,20 @@ class PasswordResetController extends Controller
 
     public const MAX_TRIES = 5;
 
+    /** Seconds before another code can be asked for (the app counts down). */
+    public const RESEND_SECONDS = 30;
+
     public function forgot(Request $request, MailCenter $mail, ActivityLogger $logger): JsonResponse
     {
         $data = $request->validate(['login' => ['required', 'string', 'max:255']]);
-        $answer = ApiResponse::ok(['sent' => true, 'minutes' => self::MINUTES]);
+        $answer = ApiResponse::ok(['sent' => true, 'minutes' => self::MINUTES, 'resend_in' => self::RESEND_SECONDS]);
 
         $user = User::findForLogin($data['login']);
         if ($user === null || $user->removed_at !== null || ! filled($user->email)) {
             return $answer;
         }
-        // One code a minute per account, whatever the IP.
-        if (! Cache::add('shopstock:reset:sent:'.$user->id, 1, 60)) {
+        // One code each 30 seconds per account, whatever the IP.
+        if (! Cache::add('shopstock:reset:sent:'.$user->id, 1, self::RESEND_SECONDS)) {
             return $answer;
         }
 

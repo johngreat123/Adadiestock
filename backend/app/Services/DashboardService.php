@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\GoodsReceipt;
 use App\Models\Product;
+use App\Support\CurrentShop;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -43,7 +44,7 @@ class DashboardService
     private function sales(Carbon $from, Carbon $today): array
     {
         // Line-level so returns are netted per line; totals are exact decimals from MySQL.
-        $lines = fn () => DB::table('sale_items as si')
+        $lines = fn () => CurrentShop::scope(DB::table('sale_items as si'), 'si.shop_id')
             ->join('sales as s', 's.id', '=', 'si.sale_id');
 
         $sum = fn (Carbon $a, Carbon $b) => $lines()
@@ -92,9 +93,9 @@ class DashboardService
                 COUNT(*) AS products')
             ->first();
 
-        $damaged = (int) DB::table('goods_receipt_items as i')
+        $damaged = (int) CurrentShop::scope(DB::table('goods_receipt_items as i'), 'i.shop_id')
             ->sum('i.damaged')
-            + (int) abs((int) DB::table('stock_movements as m')->where('m.type', 'damage')
+            + (int) abs((int) CurrentShop::scope(DB::table('stock_movements as m'), 'm.shop_id')->where('m.type', 'damage')
                 ->sum('m.qty'));
 
         return [
@@ -145,7 +146,7 @@ class DashboardService
      */
     private function highDemand(): array
     {
-        $sold = DB::table('sale_items as si')
+        $sold = CurrentShop::scope(DB::table('sale_items as si'), 'si.shop_id')
             ->join('sales as s', 's.id', '=', 'si.sale_id')
             ->where('s.sold_at', '>=', Carbon::today()->subDays(29)->startOfDay())
             ->groupBy('si.product_id')

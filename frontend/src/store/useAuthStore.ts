@@ -1,7 +1,7 @@
 import { TOUR_PERMISSIONS } from '../lib/tour'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { setAuthToken, setMaintenanceHandler, setUnauthenticatedHandler } from '../services/api'
+import { setAuthToken, setMaintenanceHandler, setShopHandler, setUnauthenticatedHandler } from '../services/api'
 import { authService, type Me, type RegisterInput } from '../services/auth'
 
 interface AuthState {
@@ -61,6 +61,7 @@ export const useAuthStore = create<AuthState>()(
 
       clear: () => {
         setAuthToken(null)
+        localStorage.removeItem('shopstock-shop-name') // the next person on this phone has their own shop
         set({ token: null, expiresAt: null, user: null })
       },
 
@@ -83,4 +84,6 @@ export const useAuthStore = create<AuthState>()(
 )
 
 setUnauthenticatedHandler(() => useAuthStore.getState().clear())
+// No shop yet, or it was hidden: reload who I am so the right screen shows.
+setShopHandler(() => void useAuthStore.getState().refreshMe().catch(() => undefined))
 setMaintenanceHandler((message, until) => useAuthStore.setState((s) => (s.user ? { user: { ...s.user, maintenance: { message, until } } } : {})))

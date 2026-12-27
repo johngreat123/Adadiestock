@@ -7,6 +7,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Support\CurrentShop;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -85,9 +86,9 @@ class StockLedger
      */
     public function mismatches(): array
     {
-        return DB::table('products as p')
+        return CurrentShop::scope(DB::table('products as p'), 'p.shop_id')
             ->leftJoinSub(
-                DB::table('stock_movements')->selectRaw('product_id, SUM(qty) AS total')->groupBy('product_id'),
+                CurrentShop::scope(DB::table('stock_movements'), 'stock_movements.shop_id')->selectRaw('product_id, SUM(qty) AS total')->groupBy('product_id'),
                 'm', 'm.product_id', '=', 'p.id',
             )
             ->whereRaw('p.stock_on_hand <> COALESCE(m.total, 0)')

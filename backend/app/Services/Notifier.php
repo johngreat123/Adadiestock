@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Enums\Role;
 use App\Models\AppNotification;
 use App\Models\Product;
+use App\Models\Shop;
 use App\Models\User;
+use App\Support\CurrentShop;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
 
@@ -30,6 +32,8 @@ class Notifier
                 ->where('is_active', true)->whereNull('removed_at')
                 ->when($roles !== null, fn ($q) => $q->whereIn('role', array_map(fn (Role $r) => $r->value, $roles)))
                 ->when($except !== null, fn ($q) => $q->whereKeyNot($except->id))
+                // Inside a shop: only that shop's people (and the developer) hear about it.
+                ->when(CurrentShop::active(), fn ($q) => $q->where(fn ($q) => $q->where('role', Role::Developer->value)->orWhere('shop_id', CurrentShop::id())))
                 ->pluck('id');
             $now = now();
             $rows = $users->map(fn ($id) => [
@@ -64,6 +68,21 @@ class Notifier
                 ]);
             if ($done > 0) {
                 $this->send('notes.changed', 'Notifications updated', null, null, [Role::Developer], silent: true);
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** Everyone in one shop. */
+    public function sendTo(Shop $shop, string $type, string $title, ?string $body = null, ?string $link = null): void
+    {
+        try {
+            $now = now();
+            $rows = User::query()->where('shop_id', $shop->id)->whereNull('removed_at')->pluck('id')
+                ->map(fn ($id) => ['user_id' => $id, 'type' => $type, 'title' => mb_substr($title, 0, 120), 'body' => $body === null ? null : mb_substr($body, 0, 300), 'link' => $link, 'created_at' => $now, 'read_at' => null])->all();
+            if ($rows !== []) {
+                AppNotification::query()->insert($rows);
             }
         } catch (Throwable $e) {
             report($e);

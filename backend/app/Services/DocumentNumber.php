@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\CurrentShop;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,16 +16,18 @@ class DocumentNumber
     public function next(string $name, ?int $year = null): int
     {
         $year ??= 0;
+        // Each shop counts its own numbers (its first sale is RCT-…-000001).
+        $key = ['shop_id' => (int) (CurrentShop::id() ?? 0), 'name' => $name, 'year' => $year];
 
-        DB::table('document_sequences')->insertOrIgnore(['name' => $name, 'year' => $year, 'next_value' => 1]);
+        DB::table('document_sequences')->insertOrIgnore($key + ['next_value' => 1]);
 
         $value = (int) DB::table('document_sequences')
-            ->where(['name' => $name, 'year' => $year])
+            ->where($key)
             ->lockForUpdate()
             ->value('next_value');
 
         DB::table('document_sequences')
-            ->where(['name' => $name, 'year' => $year])
+            ->where($key)
             ->update(['next_value' => $value + 1]);
 
         return $value;

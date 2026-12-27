@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { BottomSheet } from '../../components/BottomSheet'
 import { AccessCard } from '../../components/AccessCard'
 import { LayoutCard } from '../../components/LayoutCard'
-import { AppUpdatesCard, DevicesCard, BackupList, DangerZoneCard, EmailSettingsCard, NewsCard, ShopOverviewCard } from '../../components/DeveloperTools'
+import { AppUpdatesCard, DevicesCard, BackupList, DangerZoneCard, EmailSettingsCard, NewsCard, ShopOverviewCard, ShopsCard } from '../../components/DeveloperTools'
 import { ConfirmSheet } from '../../components/ConfirmSheet'
 import { Field } from '../../components/Field'
 import { TopBar } from '../../components/TopBar'
@@ -153,6 +153,7 @@ export default function Support() {
             </Card>
 
             <ShopOverviewCard />
+            <div id="shops" className="scroll-mt-32"><ShopsCard /></div>
             <div id="access" className="scroll-mt-32"><AccessCard /></div>
             <div id="look" className="scroll-mt-32"><LayoutCard /></div>
             <div id="email" className="scroll-mt-32"><EmailSettingsCard /></div>

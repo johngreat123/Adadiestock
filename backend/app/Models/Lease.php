@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Lease extends Model
 {
+    use Concerns\BelongsToShop;
+
     protected $guarded = ['*'];
 
     protected function casts(): array

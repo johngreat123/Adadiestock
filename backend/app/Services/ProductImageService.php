@@ -22,7 +22,7 @@ class ProductImageService
 {
     public const MAX_IMAGES = 3;
 
-    private const DISK = 'local';
+    public const DISK = 'local';
 
     public function __construct(private readonly ActivityLogger $logger) {}
 

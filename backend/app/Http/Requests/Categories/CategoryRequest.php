@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Categories;
 
 use App\Models\Category;
+use App\Support\CurrentShop;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -32,7 +33,7 @@ class CategoryRequest extends FormRequest
 
         return [
             'name' => [$required, 'string', 'min:2', 'max:80',
-                Rule::unique('categories', 'name')->ignore($category instanceof Category ? $category->id : null)],
+                CurrentShop::unique('categories', 'name')->ignore($category instanceof Category ? $category->id : null)],
             'icon' => ['sometimes', 'nullable', 'string', 'max:40'],
             'colour' => ['sometimes', 'nullable', Rule::in(self::COLOURS)],
             'is_active' => ['sometimes', 'boolean'],

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AccountCard } from '../../components/AccountCard'
 import { Field } from '../../components/Field'
 import { TopBar } from '../../components/TopBar'
 import { ErrorCard, Skeleton } from '../../components/ui'
@@ -47,6 +48,7 @@ export default function Settings() {
             <button type="button" onClick={() => void save()} className="h-14 rounded-full bg-inverse text-[17px] font-medium text-white">Save settings</button>
           </>
         )}
+        <AccountCard />
       </div>
     </>
   )

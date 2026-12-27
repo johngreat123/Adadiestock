@@ -21,6 +21,7 @@ class ActivityLog extends Model
         return [
             'old_values' => 'array',
             'new_values' => 'array',
+            'shop_id' => 'integer',
             'created_at' => 'datetime',
         ];
     }

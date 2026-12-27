@@ -1,5 +1,6 @@
 import { CheckCircle2, KeyRound, Loader2, Lock, Mail } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { useCountdown } from '../hooks/useCountdown'
 import { BottomSheet } from './BottomSheet'
 import { Field } from './Field'
 import { ApiError } from '../services/api'
@@ -22,6 +23,7 @@ export function ForgotPasswordSheet({ open, onClose, initial, onDone }: { open: 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
   const [minutes, setMinutes] = useState(15)
+  const wait = useCountdown()
 
   function close() {
     onClose()
@@ -38,7 +40,8 @@ export function ForgotPasswordSheet({ open, onClose, initial, onDone }: { open: 
 
   const sendCode = (e?: FormEvent) => {
     e?.preventDefault()
-    void run(async () => { const r = await authService.forgot(login.trim()); setMinutes(r.minutes); setStep('code') })
+    if (wait.left > 0) return
+    void run(async () => { const r = await authService.forgot(login.trim()); setMinutes(r.minutes); wait.start(r.resend_in ?? 30); setStep('code') })
   }
   const reset = (e: FormEvent) => {
     e.preventDefault()
@@ -76,8 +79,9 @@ export function ForgotPasswordSheet({ open, onClose, initial, onDone }: { open: 
           <p className="-mt-2 ml-4 text-[12.5px] text-muted">8+ characters with a capital letter, a small letter and a number.</p>
           {banner && <p className="text-[14px] text-danger">{banner}</p>}
           <Button busy={busy} disabled={code.length !== 6 || password.length < 8}>Save new password</Button>
-          <button type="button" onClick={() => sendCode()} disabled={busy} className="tap text-[14px] font-medium text-ink-soft underline underline-offset-4">
-            No email? Send a new code
+          <button type="button" onClick={() => sendCode()} disabled={busy || wait.left > 0} aria-live="polite"
+            className="tap text-[14px] font-medium text-ink-soft underline underline-offset-4 disabled:no-underline disabled:opacity-70">
+            {wait.left > 0 ? `No email? You can ask for a new code in ${wait.left} s` : 'No email? Send a new code'}
           </button>
         </form>
       )}

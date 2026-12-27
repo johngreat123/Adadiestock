@@ -1,19 +1,25 @@
 <?php
 
 use App\Exceptions\BusinessRuleException;
+use App\Http\Middleware\AppTokenOnly;
+use App\Http\Middleware\EnsureDatabaseUpToDate;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\FirewallGuard;
 use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\ShopOpen;
+use App\Http\Middleware\UseShop;
 use App\Support\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -30,11 +36,12 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Firewall runs before everything else, for the API and photo URLs alike.
         $middleware->prepend(FirewallGuard::class);
-        $middleware->api(prepend: [ForceJsonResponse::class, \App\Http\Middleware\EnsureDatabaseUpToDate::class], append: [SecurityHeaders::class]);
+        $middleware->api(prepend: [ForceJsonResponse::class, EnsureDatabaseUpToDate::class], append: [SecurityHeaders::class]);
         $middleware->alias([
             'password.changed' => EnsurePasswordChanged::class,
-            'app.token' => \App\Http\Middleware\AppTokenOnly::class,
-            'shop.open' => \App\Http\Middleware\ShopOpen::class,
+            'app.token' => AppTokenOnly::class,
+            'shop.open' => ShopOpen::class,
+            'shop.use' => UseShop::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
@@ -79,11 +86,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // A table or column is missing: a new version was uploaded and its
         // database changes have not run yet. Run them now (debug mode or not);
         // the app asks once more by itself.
-        $exceptions->render(function (\Illuminate\Database\QueryException $e, Request $request) use ($isApi) {
+        $exceptions->render(function (QueryException $e, Request $request) use ($isApi) {
             if (! $isApi($request) || ! in_array($e->errorInfo[0] ?? '', ['42S02', '42S22'], true)) {
                 return null;
             }
-            $result = \App\Http\Middleware\EnsureDatabaseUpToDate::update(force: true);
+            $result = EnsureDatabaseUpToDate::update(force: true);
 
             return $result['ok']
                 ? ApiResponse::error('The app was just updated and its database has been brought up to date. Please try again.', 'DATABASE_UPDATED', 409)
@@ -97,7 +104,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
             // A short reference, also written to the log, so support can find the cause.
             $ref = strtoupper(substr(sha1(uniqid('', true)), 0, 6));
-            \Illuminate\Support\Facades\Log::error("API error {$ref}: ".$e->getMessage(), ['path' => $request->path(), 'exception' => $e::class]);
+            Log::error("API error {$ref}: ".$e->getMessage(), ['path' => $request->path(), 'exception' => $e::class]);
 
             return ApiResponse::error("Something went wrong on the server (ref {$ref}). Please try again.", 'SERVER_ERROR', $status);
         });

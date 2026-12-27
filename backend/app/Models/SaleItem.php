@@ -15,6 +15,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class SaleItem extends Model
 {
+    use Concerns\BelongsToShop;
+
+    /** Where a new row takes its shop from when no shop is signed in. */
+    protected string $shopParent = 'sale';
+
     public $timestamps = false;
 
     protected $guarded = ['*'];

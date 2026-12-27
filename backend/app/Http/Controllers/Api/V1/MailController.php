@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\Permission;
+use App\Enums\Role;
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\ActivityLogger;
@@ -10,6 +12,7 @@ use App\Services\MailCenter;
 use App\Services\ReportFiles;
 use App\Services\ReportService;
 use App\Support\ApiResponse;
+use App\Support\CurrentShop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -52,6 +55,10 @@ class MailController extends Controller
         ]);
         /** @var User $user */
         $user = $request->user();
+        // Data leaves the app by email only from a confirmed address.
+        if ($user->role !== Role::Developer && ! $user->hasVerifiedEmail()) {
+            throw new BusinessRuleException('Confirm your email first (Settings → Email): a 6-digit code is sent to it.', 'EMAIL_UNVERIFIED', 403);
+        }
         $wantsSales = (bool) array_intersect($data['files'], ['sales_pdf', 'sales_csv']);
         $wantsStock = (bool) array_intersect($data['files'], ['stock_pdf', 'stock_csv']);
         abort_if($wantsSales && ! $user->can(Permission::ReportsView->value), 403);
@@ -66,7 +73,7 @@ class MailController extends Controller
 
         $rows = [];
         $email = $mail->mail(
-            ($data['subject'] ?? null) ?: 'Report from '.((string) \App\Models\Setting::get('business_name') ?: 'ShopStock'),
+            ($data['subject'] ?? null) ?: 'Report from '.CurrentShop::name(),
             ($data['subject'] ?? null) ?: 'Your ShopStock report',
             array_values(array_filter([trim((string) ($data['message'] ?? '')) ?: null, "{$user->name} sent you these files from ShopStock."])),
         );

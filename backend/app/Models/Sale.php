@@ -6,6 +6,7 @@ use App\Enums\PaymentMethod;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -13,10 +14,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $idempotency_key
  * @property PaymentMethod $payment_method
  * @property string $total
- * @property \Illuminate\Support\Carbon $sold_at
+ * @property Carbon $sold_at
  */
 class Sale extends Model
 {
+    use Concerns\BelongsToShop;
+
     protected $guarded = ['*'];
 
     protected function casts(): array

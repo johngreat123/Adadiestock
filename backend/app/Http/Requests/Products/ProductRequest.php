@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Products;
 
 use App\Models\Product;
+use App\Support\CurrentShop;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -37,12 +38,12 @@ class ProductRequest extends FormRequest
         return [
             'name' => [$req, 'string', 'min:2', 'max:150'],
             'brand' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'category_id' => [$req, 'integer', Rule::exists('categories', 'id')],
+            'category_id' => [$req, 'integer', CurrentShop::exists('categories')],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'size' => ['sometimes', 'nullable', 'string', 'max:50'],
             'unit' => ['sometimes', Rule::in(['piece', 'pack', 'bottle', 'carton'])],
-            'sku' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^[A-Z0-9\-]+$/', Rule::unique('products', 'sku')->ignore($product?->id)],
-            'barcode' => ['sometimes', 'nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/', Rule::unique('products', 'barcode')->ignore($product?->id)],
+            'sku' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^[A-Z0-9\-]+$/', CurrentShop::unique('products', 'sku')->ignore($product?->id)],
+            'barcode' => ['sometimes', 'nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/', CurrentShop::unique('products', 'barcode')->ignore($product?->id)],
             'selling_price' => [$req, ...$money],
             // Selling price for a full box (optional). Empty = pieces × piece price.
             'box_price' => ['sometimes', 'nullable', ...$money],

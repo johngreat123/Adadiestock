@@ -28,6 +28,11 @@ class MeResource extends UserResource
                 : [],
             // Set by support: the app shows a "back soon" screen instead of working.
             'maintenance' => Maintenance::forUser($this->resource),
+            // Their own shop (null: they are asked to create one). The developer has none.
+            'shop' => $this->role === Role::Developer ? null : $this->resource->shop?->summary(),
+            'needs_shop' => $this->role !== Role::Developer && $this->resource->shop === null,
+            // Confirmed with the 6-digit code: needed to email data, export it or close the account.
+            'email_verified' => $this->resource->hasVerifiedEmail(),
         ];
     }
 }

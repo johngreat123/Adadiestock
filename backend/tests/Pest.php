@@ -1,9 +1,12 @@
 <?php
 
 use App\Enums\Role;
+use App\Models\Shop;
 use App\Models\User;
+use App\Support\CurrentShop;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -21,7 +24,14 @@ pest()->extend(TestCase::class)
  */
 function actingAsRole(Role $role, array $attributes = []): User
 {
-    $user = User::factory()->role($role)->create($attributes)->fresh();
+    $user = User::factory()->role($role)->create($attributes);
+    // A shop person works in their own shop (one is made unless given).
+    if ($role !== Role::Developer && ! array_key_exists('shop_id', $attributes)) {
+        $shop = Shop::query()->create(['name' => 'Test shop '.$user->id, 'owner_id' => $user->id]);
+        $user->forceFill(['shop_id' => $shop->id])->save();
+    }
+    $user = $user->fresh();
+    CurrentShop::set($role === Role::Developer ? null : (int) ($user->shop_id ?? 0));
     Sanctum::actingAs($user);
 
     return $user;
@@ -30,7 +40,7 @@ function actingAsRole(Role $role, array $attributes = []): User
 /**
  * Assert the standard error envelope with the given code.
  */
-function expectApiError(\Illuminate\Testing\TestResponse $response, int $status, string $code): void
+function expectApiError(TestResponse $response, int $status, string $code): void
 {
     $response->assertStatus($status)
         ->assertJsonPath('success', false)

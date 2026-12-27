@@ -5,8 +5,8 @@ namespace App\Services;
 use App\Enums\Role;
 use App\Mail\ShopMail;
 use App\Models\MailLog;
-use App\Models\Setting;
 use App\Models\User;
+use App\Support\CurrentShop;
 use App\Support\MailSettings;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -87,6 +87,18 @@ class MailCenter
         ));
     }
 
+    /** The 6-digit code that confirms this email address belongs to the person. */
+    public function verifyCode(User $user, string $code, int $minutes): ?string
+    {
+        return $this->send('account', $user->email, $this->mail(
+            "{$code} is your ShopStock email code",
+            'Confirm your email',
+            ["Hello {$this->first($user)}, type this code in ShopStock to confirm your email address."],
+            code: $code,
+            after: ["The code works for {$minutes} minutes and only once.", 'Once confirmed you can send reports by email, export your data and close your account.', 'Did not ask for it? Ignore this email.'],
+        ));
+    }
+
     public function passwordChanged(User $user): void
     {
         if (! MailSettings::enabled('password_changed')) {
@@ -106,7 +118,8 @@ class MailCenter
         if (! MailSettings::enabled('low_stock')) {
             return;
         }
-        $owners = User::query()->where('role', Role::Seller->value)->where('is_active', true)->whereNull('removed_at')->get()
+        $owners = User::query()->where('role', Role::Seller->value)->where('is_active', true)->whereNull('removed_at')
+            ->when(CurrentShop::active(), fn ($q) => $q->where('shop_id', CurrentShop::id()))->get()
             ->filter(fn (User $u) => $u->wantsEmail('stock'));
         foreach ($owners as $owner) {
             $this->later('info', $owner->email, $this->mail(
@@ -152,7 +165,7 @@ class MailCenter
      */
     public function mail(string $subject, string $heading, array $lines = [], ?string $code = null, ?array $button = null, array $rows = [], array $after = []): ShopMail
     {
-        return new ShopMail($subject, $heading, $lines, $code, $button, $rows, $after, (string) (Setting::get('business_name') ?: 'ShopStock'));
+        return new ShopMail($subject, $heading, $lines, $code, $button, $rows, $after, CurrentShop::name());
     }
 
     /** Send after the response has gone back (automatic emails). */
@@ -218,7 +231,12 @@ class MailCenter
                 Mail::build($setup['config'])->to($to)->send($mail);
             }
             Cache::put(self::LAST_SENT_KEY, ['at' => now()->toIso8601String(), 'subject' => $mail->subjectLine, 'via' => $setup['config']['transport'], 'from' => $setup['address']], now()->addDays(30));
-            $this->record($sender, $setup['address'], $to, $mail, $setup['config']['transport'] === 'smtp' || app()->environment('testing') ? 'sent' : 'logged');
+            $sent = $setup['config']['transport'] === 'smtp' || app()->environment('testing');
+            $this->record($sender, $setup['address'], $to, $mail, $sent ? 'sent' : 'logged');
+            // Email not set up: on the live site that is a failure, never a silent "sent".
+            if (! $sent && app()->isProduction()) {
+                return 'Email is not set up: the mail server, a mailbox address or its password is missing (Email settings).';
+            }
 
             return null;
         } catch (Throwable $e) {

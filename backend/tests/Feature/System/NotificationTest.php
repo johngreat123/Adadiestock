@@ -2,27 +2,31 @@
 
 use App\Enums\Role;
 use App\Models\AppNotification;
+use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
 
-function notifyStocked(int $qty): \App\Models\Product
+function notifyStocked(int $qty): Product
 {
-    $product = \App\Models\Product::factory()->create();
+    $product = Product::factory()->create();
     test()->postJson('/api/v1/goods-receipts', ['items' => [['product_id' => $product->id, 'quantity' => $qty]]])->assertCreated();
 
     return $product->fresh();
 }
 
 it('tells other shop users about a sale and warns when stock runs low or out', function () {
-    $kofi = User::factory()->role(Role::Seller)->create(['last_login_at' => now()]);
     $ama = actingAsRole(Role::Seller, ['last_login_at' => now()]);
+    $kofi = User::factory()->role(Role::Seller)->create(['last_login_at' => now(), 'shop_id' => $ama->shop_id]); // same shop
+    $stranger = User::factory()->role(Role::Seller)->create(['last_login_at' => now()]); // no shop of hers
     $product = notifyStocked(6);
     AppNotification::query()->delete(); // ignore the stock-added notices
     $product->forceFill(['reorder_level' => 3])->save();
 
     test()->postJson('/api/v1/sales', ['idempotency_key' => (string) Str::uuid(), 'items' => [['product_id' => $product->id, 'qty' => 4]]])->assertCreated();
     expect(AppNotification::query()->where('user_id', $kofi->id)->pluck('type')->sort()->values()->all())->toBe(['sale.created', 'stock.low'])
-        ->and(AppNotification::query()->where('user_id', $ama->id)->pluck('type')->all())->toBe(['stock.low']); // not her own sale
+        ->and(AppNotification::query()->where('user_id', $ama->id)->pluck('type')->all())->toBe(['stock.low']) // not her own sale
+        ->and(AppNotification::query()->where('user_id', $stranger->id)->exists())->toBeFalse(); // another shop hears nothing
 
     test()->postJson('/api/v1/sales', ['idempotency_key' => (string) Str::uuid(), 'items' => [['product_id' => $product->id, 'qty' => 2]]])->assertCreated();
     expect(AppNotification::query()->where('user_id', $ama->id)->where('type', 'stock.out')->exists())->toBeTrue();
@@ -76,7 +80,7 @@ it('closes the "waiting for approval" alert when the account is approved', funct
     expect($alert->read_at)->toBeNull();
 
     $dev->forceFill(['must_change_password' => false])->save();
-    \Laravel\Sanctum\Sanctum::actingAs($dev->fresh());
+    Sanctum::actingAs($dev->fresh());
     $this->getJson('/api/v1/notifications')->assertJsonPath('meta.unread', 1);
     $this->postJson("/api/v1/users/{$kofi->id}/activate")->assertOk();
 

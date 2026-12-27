@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AccountController;
 use App\Http\Controllers\Api\V1\ActivityLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CategoryController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\SaleController;
 use App\Http\Controllers\Api\V1\SettingController;
 use App\Http\Controllers\Api\V1\SetupController;
+use App\Http\Controllers\Api\V1\ShopController;
 use App\Http\Controllers\Api\V1\StockAdjustmentController;
 use App\Http\Controllers\Api\V1\SystemController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -59,8 +61,20 @@ Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttl
 Route::post('auth/forgot', [PasswordResetController::class, 'forgot'])->middleware('throttle:forgot')->name('auth.forgot');
 Route::post('auth/reset', [PasswordResetController::class, 'reset'])->middleware('throttle:reset')->name('auth.reset');
 
-Route::middleware(['auth:sanctum', 'app.token', 'shop.open', 'password.changed', 'throttle:api'])->group(function () {
+Route::middleware(['auth:sanctum', 'app.token', 'shop.open', 'shop.use', 'password.changed', 'throttle:api'])->group(function () {
     Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');
+
+    // My shop (each person has their own) and my account: confirm the email, my data, close the account.
+    Route::post('shop', [ShopController::class, 'store'])->middleware('throttle:10,10')->name('shop.store');
+    Route::post('me/email/code', [AccountController::class, 'sendCode'])->middleware('throttle:10,10')->name('me.email.code');
+    Route::post('me/email/verify', [AccountController::class, 'verify'])->middleware('throttle:20,10')->name('me.email.verify');
+    Route::get('me/export', [AccountController::class, 'export'])->middleware('throttle:5,10')->name('me.export');
+    Route::delete('me', [AccountController::class, 'destroy'])->middleware('throttle:5,10')->name('me.destroy');
+    // Every shop (developer): hide, show again, remove.
+    Route::get('system/shops', [ShopController::class, 'index'])->name('system.shops');
+    Route::post('system/shops/{shop}/hide', [ShopController::class, 'hide'])->whereNumber('shop')->middleware('throttle:30,10')->name('system.shops.hide');
+    Route::post('system/shops/{shop}/show', [ShopController::class, 'show'])->whereNumber('shop')->middleware('throttle:30,10')->name('system.shops.show');
+    Route::delete('system/shops/{shop}', [ShopController::class, 'destroy'])->whereNumber('shop')->middleware('throttle:10,10')->name('system.shops.destroy');
 
     // Notifications: the bell list, mark read, and the live stream.
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');

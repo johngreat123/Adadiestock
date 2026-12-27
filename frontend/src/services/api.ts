@@ -69,6 +69,12 @@ export function setMaintenanceHandler(handler: (message: string, until: string |
   onMaintenance = handler
 }
 
+/** Told when the server says this person has no shop yet, or their shop was hidden. */
+let onShopChanged: (() => void) | null = null
+export function setShopHandler(handler: () => void): void {
+  onShopChanged = handler
+}
+
 export function setUnauthenticatedHandler(handler: () => void): void {
   onUnauthenticated = handler
 }
@@ -126,6 +132,7 @@ async function send<T>(method: Method, path: string, body?: unknown, retried = f
       ? new ApiError(response.status, json.code, json.message, json.errors)
       : new ApiError(response.status, 'SERVER_ERROR', 'Something went wrong. Please try again.')
     if (error.status === 401 && authToken) onUnauthenticated?.()
+    if (error.code === 'SHOP_REQUIRED' || error.code === 'SHOP_HIDDEN') onShopChanged?.()
     throw error
   }
 
@@ -141,7 +148,7 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body ?? {}),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {}),
-  delete: <T>(path: string) => request<T>('DELETE', path),
+  delete: <T>(path: string, body?: unknown) => request<T>('DELETE', path, body),
   /** GET returning both data and meta (pagination, totals). */
   list: <T>(path: string) => send<T>('GET', path),
   /** POST returning both data and meta. */
