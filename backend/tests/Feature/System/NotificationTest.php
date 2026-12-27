@@ -90,3 +90,13 @@ it('closes the "waiting for approval" alert when the account is approved', funct
         ->and($alert->read_at)->not->toBeNull();
     $this->getJson('/api/v1/notifications')->assertJsonPath('meta.unread', 0);
 });
+
+it('never gives a notification a link to another site', function () {
+    foreach (['/sales/5' => '/sales/5', '/support?user=3#users' => '/support?user=3#users', 'https://evil.example' => null, '//evil.example' => null,
+        '/\\evil.example' => null, 'javascript:alert(1)' => null, '/ok path' => null, '' => null] as $in => $out) {
+        expect(AppNotification::inApp($in))->toBe($out);
+    }
+    $user = actingAsRole(Role::Seller);
+    AppNotification::query()->create(['user_id' => $user->id, 'type' => 'x', 'title' => 'Hi', 'link' => '//evil.example/path']);
+    $this->getJson('/api/v1/notifications')->assertOk()->assertJsonPath('data.0.link', null);
+});

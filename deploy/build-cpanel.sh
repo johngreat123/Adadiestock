@@ -179,9 +179,10 @@ Header unset X-Powered-By
 <FilesMatch "^(sw\.js|index\.html|manifest\.webmanifest|registerSW\.js|version\.json)$">
 Header set Cache-Control "no-cache"
 </FilesMatch>
-# The app page may only load its own files and talk to its own server
-# (blocks injected scripts, foreign forms and being framed).
-<FilesMatch "^index\.html$">
+# Every page may only load its own files and talk to its own server
+# (blocks injected scripts, scripts from other sites, foreign forms,
+# <base> tricks and being framed). Private page rules may follow below.
+<FilesMatch "\.html?$">
 Header set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
 Header set Cross-Origin-Opener-Policy "same-origin"
 </FilesMatch>

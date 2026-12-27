@@ -48,7 +48,9 @@ export function ShareAppSheet() {
 
   useEffect(() => {
     if (!open) return
-    void QRCode.toString(link, { type: 'svg', margin: 0, errorCorrectionLevel: 'H', color: { dark: '#1c1c1c', light: '#00000000' } }).then(setSvg)
+    // Shown as a picture (no HTML is put into the page).
+    void QRCode.toString(link, { type: 'svg', margin: 0, errorCorrectionLevel: 'H', color: { dark: '#1c1c1c', light: '#00000000' } })
+      .then((x) => setSvg(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(x)}`))
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
@@ -132,7 +134,7 @@ export function ShareAppSheet() {
         {/* QR code on a white card (works in dark mode too) */}
         <div className="animate-pop mx-auto mt-4 w-full max-w-[320px] rounded-[30px] bg-sun p-4 shadow-soft">
           <div className="relative rounded-[22px] bg-card p-4">
-            <div className="aspect-square w-full [&>svg]:size-full" role="img" aria-label="QR code with your share link" dangerouslySetInnerHTML={{ __html: svg }} />
+            <div className="aspect-square w-full" role="img" aria-label="QR code with your share link">{svg && <img src={svg} alt="" className="size-full" />}</div>
             <img src="/icons/icon-192.png" alt="" className="absolute left-1/2 top-1/2 size-14 -translate-x-1/2 -translate-y-1/2 rounded-[14px] ring-[5px] ring-white" />
           </div>
           <p className="mt-3 flex items-center justify-center gap-1.5 text-[13px] font-medium"><QrCode className="size-4" /> Scan with the phone camera</p>

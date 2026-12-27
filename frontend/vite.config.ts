@@ -46,6 +46,29 @@ export default defineConfig({
       },
     },
     {
+      // The built pages may run only their own script files: an injected
+      // <script>, a script from another site, a foreign form or <base> tag is
+      // refused by the browser, even where the server's headers are missing
+      // (e.g. a page the offline app serves from its cache). Build only: the
+      // dev server needs inline scripts for hot reload.
+      name: 'shopstock-page-policy',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler(html, ctx) {
+          // Extra pages (not the app itself) may also show map tiles.
+          const extra = !ctx.filename.endsWith('index.html')
+          const policy = [
+            "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+            extra ? "img-src 'self' data: blob: https://tile.openstreetmap.org" : "img-src 'self' data: blob:",
+            "font-src 'self'", "connect-src 'self'", "media-src 'self' blob:", "worker-src 'self'", "manifest-src 'self'",
+            "frame-src 'none'", "object-src 'none'", extra ? "base-uri 'none'" : "base-uri 'self'", "form-action 'self'",
+          ].join('; ')
+          return html.replace(/<head>/i, `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`)
+        },
+      },
+    },
+    {
       name: 'shopstock-version-file',
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify(BUILD) })

@@ -1,3 +1,4 @@
+import { inAppPath } from '../lib/safeLink'
 import { AlertTriangle, Bell, BellOff, Check, CheckCheck, ListChecks, Trash2, PackageMinus, PackagePlus, ShieldAlert, ShoppingBag, Sparkles, UserPlus, UserCheck, MessageSquareText, UserCog, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -61,7 +62,8 @@ function NotificationsSheet({ open, onClose }: { open: boolean; onClose: () => v
   function go(n: AppNote) {
     if (selecting) { toggle(n.id); return }
     onClose()
-    if (n.link) navigate(n.link)
+    const to = inAppPath(n.link)
+    if (to) navigate(to)
   }
   function toggle(id: AppNote['id']) {
     setPicked((p) => { const next = new Set(p); if (next.has(id)) next.delete(id); else next.add(id); return next })
@@ -173,7 +175,7 @@ export function NotificationToast() {
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[80] mx-auto max-w-[600px] px-3 pt-[max(env(safe-area-inset-top),10px)]">
       <div role="status" className="animate-rise pointer-events-auto flex items-start gap-3 rounded-[22px] bg-inverse p-3.5 text-white shadow-[0_16px_40px_rgb(28_28_28/0.35)]">
-        <button type="button" onClick={() => { dismiss(); if (toast.link) navigate(toast.link) }} className="flex min-w-0 flex-1 items-start gap-3 text-left">
+        <button type="button" onClick={() => { dismiss(); const to = inAppPath(toast.link); if (to) navigate(to) }} className="flex min-w-0 flex-1 items-start gap-3 text-left">
           <span className={`grid size-10 shrink-0 place-items-center rounded-full ${l.tone}`}>{l.icon}</span>
           <span className="min-w-0">
             <span className="block font-semibold leading-snug">{toast.title}</span>
