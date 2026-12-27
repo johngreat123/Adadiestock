@@ -10,13 +10,14 @@ type Step = 'ask' | 'code' | 'done'
 
 /**
  * Forgot password, in three steps inside the sign-in screen:
- * 1. phone or email → a 6-digit code goes to the account's email,
+ * 1. the account's email → a 6-digit code goes there (email only: no SMS),
  * 2. the code + a new password,
  * 3. done → sign in with the new password.
  */
 export function ForgotPasswordSheet({ open, onClose, initial, onDone }: { open: boolean; onClose: () => void; initial: string; onDone: (login: string) => void }) {
   const [step, setStep] = useState<Step>('ask')
-  const [login, setLogin] = useState(initial)
+  // Email only: a phone number typed on the sign-in screen is not carried over.
+  const [login, setLogin] = useState(initial.includes('@') ? initial : '')
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -60,17 +61,19 @@ export function ForgotPasswordSheet({ open, onClose, initial, onDone }: { open: 
 
       {step === 'ask' && (
         <form onSubmit={sendCode} className="flex flex-col gap-4">
-          <p className="text-[15px] text-ink-soft">Type the phone number or email you sign in with. We send a 6-digit code to the email on your account.</p>
-          <Field label="Phone number or email" icon={Mail} value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" required error={err('login')} />
+          <p className="text-[15px] text-ink-soft">Type the email on your account. We email you a 6-digit code to choose a new password.</p>
+          <Field label="Your email" icon={Mail} type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={login}
+            onChange={(e) => setLogin(e.target.value)} required error={err('login')} />
+          <p className="-mt-2 ml-4 text-[12.5px] text-muted">The code comes by email, not by SMS. No email on your account, or forgot which one? Ask support to reset your password.</p>
           {banner && <p className="text-[14px] text-danger">{banner}</p>}
-          <Button busy={busy} disabled={login.trim().length < 3}>Send me a code</Button>
+          <Button busy={busy} disabled={!/^\S+@\S+\.\S+$/.test(login.trim())}>Email me a code</Button>
         </form>
       )}
 
       {step === 'code' && (
         <form onSubmit={reset} className="flex flex-col gap-4">
           <p className="rounded-2xl bg-sun px-4 py-3 text-[14.5px]">
-            If an account uses <b>{login.trim()}</b>, a code is on its way to its email. It works for {minutes} minutes. Check spam too.
+            If <b>{login.trim()}</b> has an account, a code is on its way there. It works for {minutes} minutes. Check spam too.
           </p>
           <Field label="6-digit code" icon={KeyRound} value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={6}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required error={err('code')} />

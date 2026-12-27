@@ -1,4 +1,5 @@
 import { Archive, ArchiveRestore, Pencil, Trash2 } from 'lucide-react'
+import { ask } from '../../components/AskDialog'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ProductThumb } from '../../components/ProductThumb'
@@ -96,12 +97,12 @@ export default function ProductDetail() {
                     <ArchiveRestore className="size-5" /> Restore product
                   </button>
                 ) : (
-                  <button type="button" onClick={() => window.confirm('Archive this product? It will be hidden from sale but its history is kept.') && void act(() => shop.archiveProduct(id))}
+                  <button type="button" onClick={() => void ask.confirm({ title: 'Archive this product?', body: 'It is hidden from sale, but its history is kept. You can bring it back later.', confirmLabel: 'Yes, archive' }).then((yes) => { if (yes) void act(() => shop.archiveProduct(id)) })}
                     className="flex h-14 items-center justify-center gap-2 rounded-full bg-card font-medium shadow-soft">
                     <Archive className="size-5" /> Archive product
                   </button>
                 )}
-                <button type="button" onClick={() => window.confirm('Delete this product permanently? Only possible if it has no history.') && void act(() => shop.deleteProduct(id), () => navigate('/products', { replace: true }))}
+                <button type="button" onClick={() => void ask.confirm({ title: 'Delete this product?', body: 'It is deleted for ever. This only works if it has never been sold or received.', confirmLabel: 'Yes, delete', tone: 'danger' }).then((yes) => { if (yes) void act(() => shop.deleteProduct(id), () => navigate('/products', { replace: true })) })}
                   className="flex h-12 items-center justify-center gap-2 rounded-full text-[14px] font-medium text-danger">
                   <Trash2 className="size-4" /> Delete
                 </button>

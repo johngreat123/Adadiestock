@@ -1,6 +1,8 @@
 import { AlertTriangle, CheckCircle2, Clock, Eye, EyeOff, KeyRound, Laptop, MessageSquareText, Smartphone, Tablet, X, Download, Loader2, Mail, Megaphone, RefreshCw, Rocket, Send, Store, Trash2 } from 'lucide-react'
+import { ask } from './AskDialog'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BottomSheet } from './BottomSheet'
+import { ConfirmSheet } from './ConfirmSheet'
 import { Field } from './Field'
 import { useApi } from '../hooks/useApi'
 import { money, shortDate, time } from '../lib/format'
@@ -9,7 +11,7 @@ import { system, type DangerAction, type MailCheck, type MailSettings, type Mail
 import { CURRENT, versionLabel } from '../lib/version'
 import { useAuthStore } from '../store/useAuthStore'
 
-/* Developer-only cards for Support: the shop, email, news, backups, danger zone. */
+/* Developer-only cards for Support: the shop, email settings, emailing people, backups, danger zone. */
 
 function Card({ title, icon, note, children, tone = 'bg-card' }: { title: string; icon: ReactNode; note?: string; children: ReactNode; tone?: string }) {
   return (
@@ -66,12 +68,19 @@ export function ShopsCard() {
     setBusy(key); setNote(null)
     try { await fn(); await reload(); setNote({ ok: true, text: ok }) } catch (e) { setNote({ ok: false, text: msg(e) }) } finally { setBusy(null) }
   }
-  const hide = (id: number, name: string) => {
-    const reason = prompt(`Close "${name}" for now? Its people cannot open it until you show it again. Nothing is lost.\n\nReason they will see (optional):`)
-    if (reason !== null) void act('hide-' + id, () => system.hideShop(id, reason.trim()), `${name} is hidden.`)
+  const hide = async (id: number, name: string) => {
+    const reason = await ask.text({
+      title: `Close ${name} for now?`, body: 'Its people cannot open it until you show it again. Nothing is lost.',
+      label: 'Reason they will see (optional)', placeholder: 'e.g. Closed for stock-taking', optional: true, confirmLabel: 'Close shop', maxLength: 200,
+    })
+    if (reason !== null) void act('hide-' + id, () => system.hideShop(id, reason), `${name} is hidden.`)
   }
-  const remove = (id: number, name: string) => {
-    const typed = prompt(`Remove "${name}" and EVERYTHING in it (products, photos, stock, sales, credit sales)? This cannot be undone.\n\nType the shop name to confirm:`)
+  const remove = async (id: number, name: string) => {
+    const typed = await ask.text({
+      title: `Remove ${name}?`, tone: 'danger',
+      body: 'This removes the shop and EVERYTHING in it: products, photos, stock, sales and credit sales. It cannot be undone.',
+      label: `Type the shop name to confirm: ${name}`, placeholder: name, mustMatch: name, confirmLabel: 'Remove for ever',
+    })
     if (typed !== null) void act('remove-' + id, () => system.removeShop(id, typed), `${name} was removed.`)
   }
 
@@ -93,8 +102,8 @@ export function ShopsCard() {
             <div className="mt-2 flex gap-2">
               {s.hidden
                 ? <button type="button" disabled={busy !== null} onClick={() => void act('show-' + s.id, () => system.showShop(s.id), `${s.name} is open again.`)} className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-medium disabled:opacity-60">{busy === 'show-' + s.id ? <Loader2 className="size-3.5 animate-spin" /> : <Eye className="size-3.5" />} Show</button>
-                : <button type="button" disabled={busy !== null} onClick={() => hide(s.id, s.name)} className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-medium disabled:opacity-60">{busy === 'hide-' + s.id ? <Loader2 className="size-3.5 animate-spin" /> : <EyeOff className="size-3.5" />} Hide</button>}
-              <button type="button" disabled={busy !== null} onClick={() => remove(s.id, s.name)} className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-danger disabled:opacity-60">{busy === 'remove-' + s.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} Remove</button>
+                : <button type="button" disabled={busy !== null} onClick={() => void hide(s.id, s.name)} className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-medium disabled:opacity-60">{busy === 'hide-' + s.id ? <Loader2 className="size-3.5 animate-spin" /> : <EyeOff className="size-3.5" />} Hide</button>}
+              <button type="button" disabled={busy !== null} onClick={() => void remove(s.id, s.name)} className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-danger disabled:opacity-60">{busy === 'remove-' + s.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} Remove</button>
             </div>
           </li>
         ))}
@@ -199,7 +208,8 @@ export function EmailSettingsCard() {
 
         {data.sources && Object.values(data.sources).includes('saved') && (
           <button type="button" disabled={busy !== null}
-            onClick={() => { if (confirm('Forget the email settings saved in the app and use the server\'s own settings?')) void act('reset', async () => { await system.resetMail(); setChecks({}) }, 'Now using the server\'s email settings.') }}
+            onClick={() => void ask.confirm({ title: 'Use the server\'s email settings?', body: 'The email settings saved in the app are forgotten, and the server\'s own settings are used.', confirmLabel: 'Yes, use them', tone: 'danger' })
+              .then((yes) => { if (yes) void act('reset', async () => { await system.resetMail(); setChecks({}) }, 'Now using the server\'s email settings.') })}
             className="flex h-10 items-center justify-center gap-1.5 rounded-full border border-line text-[13px] font-medium disabled:opacity-60">
             {busy === 'reset' ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Use the server's settings instead
           </button>
@@ -212,7 +222,8 @@ export function EmailSettingsCard() {
             <div className="mb-1 flex items-center justify-between">
               <p className="text-[13px] font-semibold">Recent emails</p>
               <button type="button" disabled={busy !== null}
-                onClick={() => { if (confirm('Clear the whole email log?')) void act('log-all', () => system.clearMailLog(), 'Email log cleared.') }}
+                onClick={() => void ask.confirm({ title: 'Clear the whole email log?', body: 'Every entry in Recent emails is removed. The emails themselves were already sent.', confirmLabel: 'Yes, clear', tone: 'danger' })
+                  .then((yes) => { if (yes) void act('log-all', () => system.clearMailLog(), 'Email log cleared.') })}
                 className="flex h-8 items-center gap-1 rounded-full border border-line px-3 text-[12.5px] font-medium disabled:opacity-60">
                 {busy === 'log-all' ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} Clear all
               </button>
@@ -290,37 +301,121 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
 }
 export { Toggle }
 
-/* -------------------------------- News -------------------------------- */
+/* ---------------------------- Email people ---------------------------- */
 
-export function NewsCard() {
+export type EmailPerson = { id: number; name: string; email: string; email_verified?: boolean; is_active: boolean }
+
+/**
+ * The developer emails everyone, or only the people they tick. Each person
+ * gets their own copy; only confirmed emails get it, and "Everyone" leaves
+ * out people who turned off "News from ShopStock". Also in the app: every
+ * chosen person sees it under the bell.
+ */
+export function EmailPeopleCard({ people }: { people: EmailPerson[] }) {
+  const [audience, setAudience] = useState<'all' | 'chosen'>('all')
+  const [chosen, setChosen] = useState<Set<number>>(new Set())
+  const [find, setFind] = useState('')
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
+  const [inApp, setInApp] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
 
+  const active = people.filter((p) => p.is_active)
+  const confirmed = active.filter((p) => p.email_verified)
+  const shown = active.filter((p) => `${p.name} ${p.email}`.toLowerCase().includes(find.trim().toLowerCase()))
+  const picked = active.filter((p) => chosen.has(p.id))
+  const reach = audience === 'all' ? confirmed.length : picked.filter((p) => p.email_verified).length
+  const ready = subject.trim().length >= 3 && body.trim().length >= 5 && (audience === 'all' || picked.length > 0)
+
+  function toggle(id: number) {
+    setChosen((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  }
+
   async function send() {
-    setBusy(true); setNote(null)
+    setAsking(false); setBusy(true); setNote(null)
     try {
-      const r = await system.news(subject.trim(), body.trim())
-      setNote({ ok: true, text: `Sent: a notification for everyone, and ${r.emails} email(s) to people who want news.` })
-      setSubject(''); setBody('')
+      const r = await system.emails({ audience, user_ids: audience === 'chosen' ? picked.map((p) => p.id) : undefined, subject: subject.trim(), body: body.trim(), in_app: inApp })
+      const parts = [`Emailing ${r.emailed} ${r.emailed === 1 ? 'person' : 'people'} now (each gets their own copy).`]
+      if (r.in_app) parts.push(`In the app for ${r.in_app}.`)
+      if (r.unconfirmed) parts.push(`${r.unconfirmed} not emailed: email not confirmed${r.unconfirmed_names.length ? ` (${r.unconfirmed_names.join(', ')}${r.unconfirmed > r.unconfirmed_names.length ? '…' : ''})` : ''}.`)
+      if (r.opted_out) parts.push(`${r.opted_out} turned these emails off.`)
+      if (r.missing) parts.push(`${r.missing} blocked or removed.`)
+      parts.push('See Email → Recent emails for each one.')
+      setNote({ ok: true, text: parts.join(' ') })
+      setSubject(''); setBody(''); setChosen(new Set())
     } catch (e) { setNote({ ok: false, text: msg(e) }) } finally { setBusy(false) }
   }
 
+  const tab = (v: 'all' | 'chosen', label: string) => (
+    <button type="button" role="tab" aria-selected={audience === v} onClick={() => setAudience(v)}
+      className={`h-10 flex-1 rounded-full text-[14px] font-medium ${audience === v ? 'bg-inverse text-white' : 'text-ink-soft'}`}>{label}</button>
+  )
+
   return (
-    <Card title="Tell everyone what's new" icon={<Megaphone className="size-5" />} note="After an update: a notification in the app and an email">
+    <Card title="Email people" icon={<Megaphone className="size-5" />} note="To everyone or to the people you choose. Only confirmed emails get it.">
       <div className="flex flex-col gap-2">
-        <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={120} placeholder="New: send reports by email" aria-label="Subject"
+        <div role="tablist" aria-label="Send to" className="flex gap-1 rounded-full bg-cream-deep p-1">
+          {tab('all', `Everyone (${confirmed.length})`)}
+          {tab('chosen', picked.length ? `Chosen (${picked.length})` : 'Choose people')}
+        </div>
+        {audience === 'all' && (
+          <p className="px-1 text-[12.5px] text-muted">
+            {confirmed.length} of {active.length} have confirmed their email. People who turned off “News from ShopStock” are left out.
+          </p>
+        )}
+        {audience === 'chosen' && (
+          <div className="rounded-[20px] bg-cream-deep p-2">
+            <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a name or email" aria-label="Find a person"
+              className="h-10 w-full rounded-full bg-card px-4 text-[14px] outline-none focus:ring-2 focus:ring-ink" />
+            <div className="mt-1 flex justify-between px-2 py-1 text-[12.5px]">
+              <button type="button" className="font-medium underline underline-offset-4" onClick={() => setChosen(new Set(shown.filter((p) => p.email_verified).map((p) => p.id)))}>Choose all confirmed</button>
+              {chosen.size > 0 && <button type="button" className="text-muted underline underline-offset-4" onClick={() => setChosen(new Set())}>Clear</button>}
+            </div>
+            <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+              {shown.map((p) => (
+                <li key={p.id}>
+                  <label className="flex items-center gap-3 rounded-2xl bg-card px-3 py-2.5">
+                    <input type="checkbox" className="size-5 shrink-0 accent-ink" checked={chosen.has(p.id)} onChange={() => toggle(p.id)} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-medium">{p.name}</span>
+                      <span className="block truncate text-[12px] text-muted">{p.email}</span>
+                    </span>
+                    {!p.email_verified && <span className="shrink-0 rounded-full bg-cream-deep px-2 py-0.5 text-[11px] text-muted">App only</span>}
+                  </label>
+                </li>
+              ))}
+              {shown.length === 0 && <li className="px-3 py-2 text-[13px] text-muted">Nobody matches.</li>}
+            </ul>
+          </div>
+        )}
+        <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={120} placeholder="Subject, e.g. New: send reports by email" aria-label="Subject"
           className="h-11 rounded-full bg-cream-deep px-4 outline-none focus:bg-card focus:ring-2 focus:ring-ink" />
-        <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={4} maxLength={4000} aria-label="Message"
-          placeholder={'What changed and how to use it.\n\nLeave an empty line between paragraphs.'}
+        <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5} maxLength={4000} aria-label="Message"
+          placeholder={'Your message. Each person is greeted by name.\n\nLeave an empty line between paragraphs.'}
           className="rounded-[20px] bg-cream-deep p-4 outline-none focus:bg-card focus:ring-2 focus:ring-ink" />
-        <button type="button" onClick={() => void send()} disabled={busy || subject.trim().length < 3 || body.trim().length < 5}
+        <label className="flex items-center justify-between gap-3 rounded-2xl bg-cream-deep px-4 py-3 text-[14px]">
+          <span>
+            <span className="block font-medium">Also in the app</span>
+            <span className="block text-[12.5px] text-muted">Under the bell, for everyone chosen, confirmed email or not.</span>
+          </span>
+          <input type="checkbox" className="size-5 accent-ink" checked={inApp} onChange={(e) => setInApp(e.target.checked)} />
+        </label>
+        <button type="button" onClick={() => setAsking(true)} disabled={busy || !ready}
           className="flex h-12 items-center justify-center gap-2 rounded-full bg-inverse font-medium text-white disabled:opacity-50">
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Send news
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} {audience === 'all' ? 'Email everyone' : `Email ${picked.length || ''} chosen`.replace('  ', ' ')}
         </button>
         {note && <p role="status" className={`rounded-2xl px-3 py-2 text-[13.5px] ${note.ok ? 'bg-leaf text-leaf-ink' : 'bg-danger-soft text-danger'}`}>{note.text}</p>}
       </div>
+      <ConfirmSheet open={asking} onCancel={() => setAsking(false)} onConfirm={() => void send()}
+        title={reach === 0 ? 'Send in the app only?' : `Email ${reach} ${reach === 1 ? 'person' : 'people'}?`}
+        confirmLabel={reach === 0 ? 'Yes, send' : 'Yes, send email'}>
+        <p className="text-[15px]"><b>{subject.trim()}</b></p>
+        <p className="mt-1 text-[14px] text-ink-soft">
+          {reach > 0 ? `Goes to ${reach} confirmed email${reach === 1 ? '' : 's'}, one copy each` : 'Goes by email to nobody (no confirmed emails)'}{inApp ? ', and shows in the app' : ''}. An email cannot be taken back.
+        </p>
+      </ConfirmSheet>
     </Card>
   )
 }
@@ -350,7 +445,7 @@ export function DevicesCard() {
   }
 
   async function forget(d: DeviceSummary) {
-    if (!window.confirm(`Forget ${d.code} (${d.label})? If it is used again it registers as a new device.`)) return
+    if (!await ask.confirm({ title: `Forget ${d.code}?`, body: `${d.label}\n\nIf it is used again, it registers as a new device.`, confirmLabel: 'Yes, forget' })) return
     setBusy(d.id)
     try { await system.removeDevice(d.id); reload() } finally { setBusy(null) }
   }

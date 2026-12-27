@@ -1,4 +1,5 @@
 import { useAuthStore } from '../../store/useAuthStore'
+import { ask } from '../../components/AskDialog'
 import { CategorySheet } from './Categories'
 import { Barcode, Camera, ChevronDown, ImagePlus, Lock, Loader2, Package, Tag, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -114,7 +115,7 @@ export default function ProductForm() {
       navigate(`/products/${saved.id}`, { replace: true })
     } catch (e) {
       const apiErr = e instanceof ApiError ? e : new ApiError(0, 'UNKNOWN', 'Something went wrong.')
-      if (apiErr.code === 'POSSIBLE_DUPLICATE' && window.confirm(apiErr.message)) {
+      if (apiErr.code === 'POSSIBLE_DUPLICATE' && await ask.confirm({ title: 'Already in your products?', body: apiErr.message, confirmLabel: 'Save anyway', cancelLabel: 'Check first' })) {
         setBusy(false)
         return save(true)
       }

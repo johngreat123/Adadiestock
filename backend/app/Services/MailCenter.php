@@ -9,6 +9,7 @@ use App\Models\MailLog;
 use App\Models\User;
 use App\Support\CurrentShop;
 use App\Support\MailSettings;
+use Illuminate\Mail\Mailer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -17,7 +18,7 @@ use Throwable;
 /**
  * Every email ShopStock sends goes through here. Account emails (welcome,
  * approval, sign-in alert, password code) come from the "account" mailbox;
- * reports, exports and news from the "info" mailbox (MailSettings).
+ * reports, exports and the developer's own emails from the "info" mailbox (MailSettings).
  *
  * Automatic emails are sent after the answer has gone back to the phone, so
  * a slow mail server never slows the app; a failed email is logged and
@@ -93,22 +94,38 @@ class MailCenter
     }
 
     /**
-     * An email from the developer to one person, sent now. Only to a
-     * confirmed address, so it never goes to a mistyped stranger.
+     * An email from the developer to one person. Only to a confirmed
+     * address, so it never goes to a mistyped stranger. Each person gets
+     * their own copy that greets them by name (never a long "To:" or Bcc list,
+     * which inboxes treat as spam).
      *
-     * @return string|null null when sent, else a short error
+     * $bulk: part of a message to everyone: it says how to stop these emails
+     * and carries the unsubscribe header. $now = false: sent after the
+     * answer has gone back (the rest of a message to many people).
+     *
+     * @return string|null null when sent (or queued), else a short error
      */
-    public function direct(User $user, string $subject, string $body): ?string
+    public function direct(User $user, string $subject, string $body, bool $bulk = false, bool $now = true): ?string
     {
+        $after = ["Hello {$this->first($user)}, this message is from ShopStock support. Reply to this email to answer."];
+        if ($bulk) {
+            $after[] = 'No more emails like this? Turn off "News from ShopStock" in the app: More → Email & notifications.';
+        }
         $mail = $this->mail(
             $subject,
             $subject,
-            array_values(array_filter(array_map('trim', preg_split('/\n{2,}|\r\n\r\n/', $body) ?: []))) ?: [$body],
+            array_values(array_filter(array_map('trim', preg_split('/\r?\n\s*\r?\n/', $body) ?: []))) ?: [$body],
             button: ['label' => 'Open ShopStock', 'url' => $this->appUrl()],
-            after: ["Hello {$this->first($user)}, this message is from ShopStock support. Reply to this email to answer."],
+            after: $after,
         );
         $mail->shop = $user->shop?->name ?: 'ShopStock';
         $mail->automatic = false;
+        $mail->bulk = $bulk;
+        if (! $now) {
+            $this->later('info', (string) $user->email, $mail);
+
+            return null;
+        }
 
         return $this->send('info', (string) $user->email, $mail);
     }
@@ -196,30 +213,6 @@ class MailCenter
         }
     }
 
-    /**
-     * "What's new" from the developer to everyone who wants news.
-     *
-     * @return int how many people it went to
-     */
-    public function news(string $subject, string $body): int
-    {
-        $people = User::query()->where('is_active', true)->whereNull('removed_at')->get()
-            ->filter(fn (User $u) => $u->wantsEmail('news') && $this->deliverable($u->email));
-        foreach ($people as $user) {
-            $mail = $this->mail(
-                $subject,
-                $subject,
-                array_values(array_filter(array_map('trim', preg_split('/\n{2,}/', $body) ?: []))),
-                button: ['label' => 'Open ShopStock', 'url' => $this->appUrl()],
-                after: ['Update the app when it asks you to, to get the new features.', 'No more news emails? Turn them off in the app: More → Email & notifications.'],
-            );
-            $mail->bulk = true;
-            $this->later('info', $user->email, $mail);
-        }
-
-        return $people->count();
-    }
-
     /* ---------------------------------------------------------------- *
      * Building and sending
      * ---------------------------------------------------------------- */
@@ -251,10 +244,33 @@ class MailCenter
     /** Send everything waiting (runs after the response). */
     public function flush(): void
     {
-        while (($item = array_shift(self::$queue)) !== null) {
-            $this->send(...$item);
+        if (count(self::$queue) > 3) {
+            // A message to many people: the phone already has its answer, so
+            // keep going even if PHP's time limit or a closed tab would stop it.
+            ignore_user_abort(true);
+            @set_time_limit(0);
         }
+        $failedInARow = 0;
+        while (($item = array_shift(self::$queue)) !== null) {
+            if ($failedInARow >= self::STOP_AFTER_FAILURES) {
+                // The mail server keeps refusing (hourly limit, blocked login):
+                // hammering it makes it worse. The rest is logged as not sent.
+                [$sender, $to, $mail] = $item;
+                $this->record($sender, (string) MailSettings::mailer($sender)['address'], array_values((array) $to), $mail, 'failed',
+                    "Not sent: the mail server refused the {$failedInARow} emails before this one, so sending stopped. Check Email settings, then send again.");
+
+                continue;
+            }
+            $failedInARow = $this->send(...$item) === null ? 0 : $failedInARow + 1;
+        }
+        self::$mailers = [];
     }
+
+    /** A message to many people stops after this many refused emails in a row. */
+    public const STOP_AFTER_FAILURES = 3;
+
+    /** @var array<string, Mailer> one open connection per mail server, while sending */
+    private static array $mailers = [];
 
     /** @var list<array{0: string, 1: string|array<int, string>, 2: ShopMail}> */
     private static array $queue = [];
@@ -297,7 +313,10 @@ class MailCenter
             if (app()->environment('testing')) {
                 Mail::to($to)->send($mail);
             } else {
-                Mail::build($setup['config'])->to($to)->send($mail);
+                // Reuse the open connection to the same server: many emails, one sign-in.
+                $key = md5(serialize($setup['config']));
+                $mailer = self::$mailers[$key] ??= Mail::build($setup['config']);
+                $mailer->to($to)->send($mail);
             }
             Cache::put(self::LAST_SENT_KEY, ['at' => now()->toIso8601String(), 'subject' => $mail->subjectLine, 'via' => $setup['config']['transport'], 'from' => $setup['address']], now()->addDays(30));
             $sent = $setup['config']['transport'] === 'smtp' || app()->environment('testing');
@@ -309,6 +328,7 @@ class MailCenter
 
             return null;
         } catch (Throwable $e) {
+            unset(self::$mailers[md5(serialize($setup['config']))]); // a broken connection is never reused
             $error = MailSettings::explain($e->getMessage(), $setup['address'], (string) ($setup['config']['host'] ?? ''), (int) ($setup['config']['port'] ?? 0));
             Log::warning('ShopStock email failed: '.$e->getMessage(), ['subject' => $mail->subjectLine, 'from' => $setup['address']]);
             Cache::put(self::LAST_ERROR_KEY, ['at' => now()->toIso8601String(), 'subject' => $mail->subjectLine, 'error' => $error, 'from' => $setup['address']], now()->addDays(30));

@@ -15,8 +15,9 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 
 /**
- * "Forgot password?" by email: a 6-digit code goes to the account's email,
- * the person types it in the app with a new password. The code is stored
+ * "Forgot password?" by email only (there is no SMS): the person types the
+ * email on their account, a 6-digit code goes there, and they type it in the
+ * app with a new password. The code is stored
  * hashed, works for 15 minutes, once, and for at most 5 tries. The answer
  * never says whether an account exists.
  */
@@ -31,7 +32,11 @@ class PasswordResetController extends Controller
 
     public function forgot(Request $request, MailCenter $mail, ActivityLogger $logger): JsonResponse
     {
-        $data = $request->validate(['login' => ['required', 'string', 'max:255']]);
+        // Email only: a phone number would suggest a text message, and none is sent.
+        $data = $request->validate(['login' => ['required', 'string', 'max:255', 'email']], [
+            'login.email' => 'Type the email on your account. The code is sent by email (not by SMS).',
+            'login.required' => 'Type the email on your account.',
+        ]);
         $answer = ApiResponse::ok(['sent' => true, 'minutes' => self::MINUTES, 'resend_in' => self::RESEND_SECONDS]);
 
         $user = User::findForLogin($data['login']);

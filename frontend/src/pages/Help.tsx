@@ -39,7 +39,7 @@ const TOPICS: Topic[] = [
       'Tap Install app (Android) or Share → Add to Home Screen (iPhone).',
       'New here? Tap Create an account and fill in your name, phone, email and a password.',
       'Sign in with your phone number or email and your password. 024 123 4567 and +233 24 123 4567 both work.',
-      'Forgot your password? Tap Forgot password?, type your phone or email, and enter the 6-digit code we email you with a new password.',
+      'Forgot your password? Tap Forgot password?, type the email on your account, and enter the 6-digit code we email you with a new password. Codes come by email only, not by SMS.',
     ],
     shots: [{ src: img('02-login-phone'), caption: 'Sign in with phone or email' }, { src: img('04-install'), caption: 'Install on your phone' }],
     tip: 'After 5 wrong passwords the account locks for 15 minutes.',

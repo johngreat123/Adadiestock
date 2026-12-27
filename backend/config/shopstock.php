@@ -58,6 +58,13 @@ return [
         'keep_days' => 60,
     ],
 
+    // The developer's email to everyone (or to chosen people): at most this
+    // many in one go. Shared hosting limits emails per hour (cPanel: often
+    // 100-500), so keep this at or under that limit.
+    'bulk_mail' => [
+        'max_per_send' => (int) env('MAIL_MAX_PER_SEND', 300),
+    ],
+
     // Everyone who signs up can sign in at once; at most this many sign-ups an hour.
     'signup' => [
         'max_per_hour' => (int) env('SIGNUP_MAX_PER_HOUR', 30),

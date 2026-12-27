@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { ask } from '../../components/AskDialog'
 import { CloudOff, RefreshCw, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { TopBar } from '../../components/TopBar'
@@ -98,7 +99,7 @@ function ConflictCard({ conflict }: { conflict: SyncConflict }) {
       </ul>
       {error && <p role="alert" className="mt-2 text-[13px] text-danger">{error}</p>}
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <button type="button" disabled={busy} onClick={() => window.confirm('Discard this sale? It will not be recorded and stock will not change.') && void discardConflict(conflict.key)}
+        <button type="button" disabled={busy} onClick={() => void ask.confirm({ title: 'Discard this sale?', body: 'It is not recorded and stock does not change. This cannot be undone.', confirmLabel: 'Yes, discard', tone: 'danger' }).then((yes) => { if (yes) void discardConflict(conflict.key) })}
           className="h-11 rounded-full bg-cream-deep font-medium">Discard</button>
         <button type="button" disabled={busy} onClick={() => void retry()} className="h-11 rounded-full bg-inverse font-medium text-white">{busy ? 'Sending…' : 'Send corrected'}</button>
       </div>

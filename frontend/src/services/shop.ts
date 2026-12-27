@@ -374,6 +374,8 @@ export const system = {
   /** Clear one entry of the email log, or all of it (no id). */
   clearMailLog: (id?: number) => api.delete<MailSettings>(id ? `/system/mail/log/${id}` : '/system/mail/log'),
   news: (subject: string, body: string) => api.post<{ emails: number }>('/system/news', { subject, body }),
+  emails: (body: { audience: 'all' | 'chosen'; user_ids?: number[]; subject: string; body: string; in_app: boolean }) =>
+    api.post<{ emailed: number; in_app: number; unconfirmed: number; unconfirmed_names: string[]; opted_out: number; missing: number }>('/system/emails', body),
   release: () => api.get<ReleaseInfo>('/system/release'),
   updateRelease: (body: { auto_update?: boolean; notes?: string | null }) => api.put<ReleaseInfo>('/system/release', body),
   pushUpdate: (message?: string) => api.post<{ version: string }>('/system/release/push', { message: message || null }),

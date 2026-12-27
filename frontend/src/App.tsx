@@ -9,6 +9,7 @@ import { ShopGate } from './components/ShopGate'
 import { InstallPrompt } from './components/InstallPrompt'
 import { ShareAppSheet } from './components/ShareAppSheet'
 import { EmailSheet } from './components/EmailSheet'
+import { AskDialog } from './components/AskDialog'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { NotificationToast } from './components/Notifications'
 import { useNotifications } from './store/useNotifications'
@@ -71,6 +72,7 @@ export default function App() {
       <UpdatePrompt />
       <ShareAppSheet />
       <EmailSheet />
+      <AskDialog />
     </DeviceGate>
   )
 }

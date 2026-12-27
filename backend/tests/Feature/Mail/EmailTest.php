@@ -41,7 +41,12 @@ it('emails a reset code and lets the person choose a new password with it', func
     $user = User::factory()->role(Role::Seller)->create(['phone' => '0241112222']);
     $user->createToken('old-phone');
 
-    $this->postJson('/api/v1/auth/forgot', ['login' => '024 111 2222'])->assertOk()->assertJsonPath('data.sent', true);
+    // Email only: there is no SMS, so a phone number is refused with a clear message and nothing is sent.
+    $this->postJson('/api/v1/auth/forgot', ['login' => '024 111 2222'])->assertStatus(422)
+        ->assertJsonPath('errors.login.0', 'Type the email on your account. The code is sent by email (not by SMS).');
+    Mail::assertNothingSent();
+
+    $this->postJson('/api/v1/auth/forgot', ['login' => strtoupper($user->email)])->assertOk()->assertJsonPath('data.sent', true);
     $code = lastCode();
     expect($code)->toMatch('/^\d{6}$/')
         ->and(DB::table('password_reset_tokens')->where('email', $user->email)->value('token'))->not->toBe($code);
@@ -174,6 +179,64 @@ it('marks news with an unsubscribe header and keeps the plain text readable', fu
     });
 });
 
+it('lets the developer email everyone: one copy each, only confirmed emails, never to people who turned it off', function () {
+    $ama = User::factory()->role(Role::Seller)->create(['name' => 'Ama Mensah', 'email' => 'ama@shop.example']);
+    $kofi = User::factory()->role(Role::Seller)->create(['name' => 'Kofi Boateng', 'email' => 'kofi@shop.example']);
+    $esi = User::factory()->role(Role::Seller)->create(['name' => 'Esi Owusu', 'email' => 'esi@shop.example', 'email_verified_at' => null]);
+    $yaw = User::factory()->role(Role::Seller)->create(['name' => 'Yaw Darko', 'email' => 'yaw@shop.example']);
+    $yaw->forceFill(['email_prefs' => ['news' => false]])->save();
+    $gone = User::factory()->role(Role::Seller)->create(['email' => 'gone@shop.example', 'is_active' => false]);
+    $dev = actingAsRole(Role::Developer);
+
+    $this->postJson('/api/v1/system/emails', ['audience' => 'all', 'subject' => 'Closed on Friday', 'body' => "Support is closed on Friday.\n\nBack on Monday."])
+        ->assertOk()
+        ->assertJsonPath('data.emailed', 2)
+        ->assertJsonPath('data.unconfirmed', 1)
+        ->assertJsonPath('data.unconfirmed_names', ['Esi Owusu'])
+        ->assertJsonPath('data.opted_out', 1)
+        ->assertJsonPath('data.in_app', 4);
+
+    Mail::assertSent(ShopMail::class, 2);
+    foreach (['ama@shop.example' => 'Ama', 'kofi@shop.example' => 'Kofi'] as $address => $first) {
+        Mail::assertSent(ShopMail::class, fn (ShopMail $m) => $m->hasTo($address) && count($m->to) === 1 && $m->bulk
+            && $m->lines === ['Support is closed on Friday.', 'Back on Monday.'] && str_starts_with($m->after[0], "Hello {$first},"));
+    }
+    foreach (['esi@shop.example', 'yaw@shop.example', 'gone@shop.example', $dev->email] as $address) {
+        Mail::assertNotSent(ShopMail::class, fn (ShopMail $m) => $m->hasTo($address));
+    }
+    // In the app: everyone active, confirmed email or not; not the blocked person, not the developer.
+    expect(AppNotification::query()->where('title', 'Closed on Friday')->pluck('user_id')->sort()->values()->all())
+        ->toBe(collect([$ama->id, $kofi->id, $esi->id, $yaw->id])->sort()->values()->all());
+});
+
+it('lets the developer email only the people they chose', function () {
+    $ama = User::factory()->role(Role::Seller)->create(['email' => 'ama@shop.example']);
+    $kofi = User::factory()->role(Role::Seller)->create(['email' => 'kofi@shop.example']);
+    $esi = User::factory()->role(Role::Seller)->create(['name' => 'Esi Owusu', 'email' => 'esi@shop.example', 'email_verified_at' => null]);
+    $kofi->forceFill(['email_prefs' => ['news' => false]])->save(); // chosen by name: still gets it
+    User::factory()->role(Role::Seller)->create(['email' => 'other@shop.example']);
+    actingAsRole(Role::Developer);
+
+    expectApiError($this->postJson('/api/v1/system/emails', ['audience' => 'chosen', 'user_ids' => [], 'subject' => 'Hello', 'body' => 'Hello there']), 422, 'VALIDATION_FAILED');
+
+    $this->postJson('/api/v1/system/emails', ['audience' => 'chosen', 'user_ids' => [$ama->id, $kofi->id, $esi->id], 'subject' => 'Your stock count', 'body' => 'Please count the stock today.', 'in_app' => false])
+        ->assertOk()->assertJsonPath('data.emailed', 2)->assertJsonPath('data.unconfirmed', 1)->assertJsonPath('data.in_app', 0);
+    Mail::assertSent(ShopMail::class, 2);
+    Mail::assertSent(ShopMail::class, fn (ShopMail $m) => $m->hasTo('kofi@shop.example') && ! $m->bulk);
+    Mail::assertNotSent(ShopMail::class, fn (ShopMail $m) => $m->hasTo('other@shop.example') || $m->hasTo('esi@shop.example'));
+    expect(AppNotification::query()->where('title', 'Your stock count')->count())->toBe(0);
+
+    // Only people who cannot get email, and not in the app either: a clear no.
+    Mail::fake();
+    expectApiError($this->postJson('/api/v1/system/emails', ['audience' => 'chosen', 'user_ids' => [$esi->id], 'subject' => 'Hello', 'body' => 'Hello there', 'in_app' => false]), 422, 'NOBODY_TO_EMAIL');
+    Mail::assertNothingSent();
+});
+
+it('lets only the developer email everyone', function () {
+    actingAsRole(Role::Seller);
+    $this->postJson('/api/v1/system/emails', ['audience' => 'all', 'subject' => 'Hello', 'body' => 'Hello there'])->assertForbidden();
+});
+
 // --- Developer email settings ---
 
 it('lets the developer save email settings without ever showing the passwords', function () {
@@ -210,7 +273,7 @@ it('sends news to everyone who wants it', function () {
     User::factory()->role(Role::Seller)->create(['email_prefs' => ['news' => false]]);
     actingAsRole(Role::Developer);
     $this->postJson('/api/v1/system/news', ['subject' => 'New: email reports', 'body' => "You can now email reports.\n\nTry it in Reports."])
-        ->assertOk()->assertJsonPath('data.emails', 2); // the first seller and the developer
+        ->assertOk()->assertJsonPath('data.emails', 1); // the first seller; never the developer, never the one who turned news off
 });
 
 // --- Emailing reports ---

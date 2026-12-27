@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { BottomSheet } from '../../components/BottomSheet'
 import { AccessCard } from '../../components/AccessCard'
 import { LayoutCard } from '../../components/LayoutCard'
-import { AppUpdatesCard, DevicesCard, BackupList, DangerZoneCard, EmailSettingsCard, MessageSheet, NewsCard, ShopOverviewCard, ShopsCard, type MessageTarget } from '../../components/DeveloperTools'
+import { AppUpdatesCard, DevicesCard, BackupList, DangerZoneCard, EmailPeopleCard, EmailSettingsCard, MessageSheet, ShopOverviewCard, ShopsCard, type MessageTarget } from '../../components/DeveloperTools'
 import { ConfirmSheet } from '../../components/ConfirmSheet'
 import { Field } from '../../components/Field'
 import { TopBar } from '../../components/TopBar'
@@ -32,7 +32,7 @@ const ACTION_TEXT: Record<Pending['kind'], { title: string; label: string; body:
  * activity log, stock), backups, and the go-live checklist.
  */
 const JUMPS: [string, string][] = [
-  ['users', 'Users'], ['email', 'Email'], ['access', 'Access'], ['look', 'Look'], ['devices', 'Devices'], ['updates', 'App updates'], ['news', 'News'], ['backups', 'Backups'], ['danger', 'Clear data'],
+  ['users', 'Users'], ['email', 'Email'], ['access', 'Access'], ['look', 'Look'], ['devices', 'Devices'], ['updates', 'App updates'], ['send', 'Email people'], ['backups', 'Backups'], ['danger', 'Clear data'],
 ]
 
 export default function Support() {
@@ -168,7 +168,7 @@ export default function Support() {
             <div id="email" className="scroll-mt-32"><EmailSettingsCard /></div>
             <div id="devices" className="scroll-mt-32"><DevicesCard /></div>
             <div id="updates" className="scroll-mt-32"><AppUpdatesCard /></div>
-            <div id="news" className="scroll-mt-32"><NewsCard /></div>
+            <div id="send" className="scroll-mt-32"><EmailPeopleCard people={data.owners} /></div>
             <div id="backups" className="scroll-mt-32" />
 
             {/* Nightly checks */}
@@ -338,14 +338,14 @@ function AddUserSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (nam
 
 /** Shown once: the server never stores or shows it again. */
 function TempPassword({ name, password, onClose }: { name: string; password: string; onClose: () => void }) {
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<boolean | 'failed'>(false)
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(password)
       setCopied(true)
     } catch {
-      window.prompt('Copy the temporary password', password)
+      setCopied('failed') // no copy on this browser: the password is selectable
     }
   }
 
@@ -353,8 +353,9 @@ function TempPassword({ name, password, onClose }: { name: string; password: str
     <BottomSheet open onClose={onClose} title="Temporary password">
       <p className="text-[14px] text-ink-soft">Give this to {name} privately (call or in person). It is shown only once; they must choose a new password when they sign in.</p>
       <p className="mt-4 select-all rounded-(--radius-card) bg-card p-5 text-center font-mono text-[22px] font-semibold tracking-wide shadow-soft">{password}</p>
+      {copied === 'failed' && <p role="status" className="mt-2 text-center text-[13px] text-muted">This phone cannot copy here: press and hold the password to copy it.</p>}
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => void copy()} className="flex h-14 items-center justify-center gap-2 rounded-full bg-cream-deep font-medium"><Copy className="size-4" /> {copied ? 'Copied' : 'Copy'}</button>
+        <button type="button" onClick={() => void copy()} className="flex h-14 items-center justify-center gap-2 rounded-full bg-cream-deep font-medium"><Copy className="size-4" /> {copied === true ? 'Copied' : 'Copy'}</button>
         <button type="button" onClick={onClose} className="h-14 rounded-full bg-inverse font-medium text-white">Done</button>
       </div>
     </BottomSheet>

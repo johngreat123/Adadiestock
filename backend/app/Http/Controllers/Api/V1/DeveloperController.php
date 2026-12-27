@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Models\AppNotification;
 use App\Models\MailLog;
 use App\Models\Product;
 use App\Models\Shop;
@@ -149,18 +150,102 @@ class DeveloperController extends Controller
             : ApiResponse::error($error, 'MAIL_FAILED', 502);
     }
 
-    public function news(Request $request, MailCenter $mail, Notifier $notifier, ActivityLogger $logger): JsonResponse
+    /** Older phones: "Tell everyone what's new" is an email to everyone. */
+    public function news(Request $request, MailCenter $mail, ActivityLogger $logger): JsonResponse
+    {
+        $request->merge(['audience' => 'all', 'in_app' => true]);
+        $answer = $this->email($request, $mail, $logger);
+        $data = $answer->getData(true)['data'] ?? null;
+
+        return is_array($data) ? ApiResponse::ok(['emails' => $data['emailed']]) : $answer;
+    }
+
+    /**
+     * The developer emails everyone, or the people they chose. Each person
+     * gets their own copy greeting them by name. Only confirmed emails get
+     * it (a mistyped address bounces, and bounces send later mail to spam);
+     * "everyone" also leaves out people who turned off "News from
+     * ShopStock". With in_app, every chosen person also sees it under the
+     * bell, confirmed email or not.
+     *
+     * The first email is sent at once, so a broken mail setup is shown here
+     * and nothing else is sent; the rest go out after the answer.
+     */
+    public function email(Request $request, MailCenter $mail, ActivityLogger $logger): JsonResponse
     {
         $this->authorizeAdmin($request);
+        $max = (int) config('shopstock.bulk_mail.max_per_send', 300);
         $data = $request->validate([
+            'audience' => ['required', 'in:all,chosen'],
+            'user_ids' => ['required_if:audience,chosen', 'array', 'max:'.$max],
+            'user_ids.*' => ['integer', 'distinct'],
             'subject' => ['required', 'string', 'min:3', 'max:120'],
             'body' => ['required', 'string', 'min:5', 'max:4000'],
-        ]);
-        $count = $mail->news($data['subject'], $data['body']);
-        $notifier->send('app.news', $data['subject'], mb_substr($data['body'], 0, 200), '/');
-        $logger->log('system.news_sent', null, new: ['subject' => $data['subject'], 'emails' => $count], actor: $request->user());
+            'in_app' => ['sometimes', 'boolean'],
+        ], ['user_ids.required_if' => 'Choose at least one person.']);
+        $all = $data['audience'] === 'all';
+        $inApp = (bool) ($data['in_app'] ?? true);
+        $subject = trim($data['subject']);
+        $body = trim($data['body']);
 
-        return ApiResponse::ok(['emails' => $count]);
+        $people = User::query()->where('is_active', true)->whereNull('removed_at')
+            ->where('role', '!=', Role::Developer->value)
+            ->when(! $all, fn ($q) => $q->whereIn('id', $data['user_ids']))
+            ->with('shop')->orderBy('name')->get();
+        $missing = $all ? 0 : count($data['user_ids']) - $people->count(); // blocked, removed or unknown
+
+        $emailTo = [];
+        $unconfirmed = [];
+        $optedOut = 0;
+        foreach ($people as $user) {
+            if (! filled($user->email) || ! $user->hasVerifiedEmail()) {
+                $unconfirmed[] = $user->name;
+            } elseif ($all && ! $user->wantsEmail('news')) {
+                $optedOut++;
+            } else {
+                $emailTo[] = $user;
+            }
+        }
+        if ($emailTo === [] && ! ($inApp && $people->isNotEmpty())) {
+            return ApiResponse::error($people->isEmpty()
+                ? 'Nobody to send to: the people chosen are blocked or removed.'
+                : 'Nobody can get this by email: '.($unconfirmed !== [] ? 'they have not confirmed their email yet' : 'they turned these emails off').'. Turn on "Also in the app" to reach them there.',
+                'NOBODY_TO_EMAIL', 422);
+        }
+        if (count($emailTo) > $max) {
+            return ApiResponse::error("That is more than {$max} emails at once, which the mail server may refuse. Choose fewer people.", 'TOO_MANY_EMAILS', 422);
+        }
+
+        // The first one now: if the mail server refuses, nobody gets anything and it can be tried again.
+        if ($emailTo !== []) {
+            $error = $mail->direct($emailTo[0], $subject, $body, bulk: $all);
+            if ($error !== null) {
+                return ApiResponse::error("Nothing was sent: {$error}", 'MAIL_FAILED', 503);
+            }
+            foreach (array_slice($emailTo, 1) as $user) {
+                $mail->direct($user, $subject, $body, bulk: $all, now: false);
+            }
+        }
+        if ($inApp && $people->isNotEmpty()) {
+            $now = now();
+            AppNotification::query()->insert($people->map(fn (User $u) => [
+                'user_id' => $u->id, 'type' => $all ? 'app.news' : 'dev.message', 'title' => mb_substr($subject, 0, 120),
+                'body' => mb_strimwidth($body, 0, 300, '…'), 'link' => null, 'created_at' => $now, 'read_at' => null,
+            ])->all());
+        }
+        $logger->log('system.email_sent', null, new: [
+            'audience' => $data['audience'], 'subject' => $subject, 'emails' => count($emailTo),
+            'in_app' => $inApp ? $people->count() : 0, 'unconfirmed' => count($unconfirmed), 'opted_out' => $optedOut,
+        ], actor: $request->user());
+
+        return ApiResponse::ok([
+            'emailed' => count($emailTo),
+            'in_app' => $inApp ? $people->count() : 0,
+            'unconfirmed' => count($unconfirmed),
+            'unconfirmed_names' => array_slice($unconfirmed, 0, 10),
+            'opted_out' => $optedOut,
+            'missing' => $missing,
+        ]);
     }
 
     /* --------------------------- App updates --------------------------- */

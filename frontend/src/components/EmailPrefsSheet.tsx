@@ -7,7 +7,7 @@ import { mail, type EmailPrefs } from '../services/shop'
 const ROWS: { key: keyof EmailPrefs; title: string; hint: string }[] = [
   { key: 'login_alert', title: 'Sign-in alerts', hint: 'An email each time someone signs in to your account' },
   { key: 'stock', title: 'Stock alerts', hint: 'When a product runs out' },
-  { key: 'news', title: 'New features', hint: 'What changed after an update' },
+  { key: 'news', title: 'News from ShopStock', hint: 'New features and messages to everyone from support' },
 ]
 
 /** More → Email & notifications: which emails this person gets. */
