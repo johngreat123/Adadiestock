@@ -41,28 +41,33 @@ it('lets the owner register herself and builds in the developer login', function
     $this->postJson('/api/v1/auth/login', ['email' => 'developer@plug.test', 'password' => 'Dev-Secret-2026!'])->assertOk();
 });
 
-it('makes later sign-ups wait for the developer to approve them', function () {
+it('signs later sign-ups in at once, each in their own shop', function () {
     $this->postJson('/api/v1/setup', signupPayload())->assertCreated();
     $this->getJson('/api/v1/setup')->assertJsonPath('data.first', false)->assertJsonPath('data.requirements', []);
 
-    // Cannot rename the shop or take an existing email.
-    $this->postJson('/api/v1/setup', signupPayload(['shop' => 'Hijack', 'name' => 'Kofi', 'email' => 'kofi@example.com']))
-        ->assertStatus(202)->assertJsonPath('data.pending', true)->assertJsonMissingPath('data.token');
-    expect(Setting::get('business_name'))->toBe('Plug Shop');
-    // Same answer for a used email (nobody can probe who has an account), and nothing is created.
-    $this->postJson('/api/v1/setup', signupPayload(['email' => 'kofi@example.com', 'name' => 'Imposter']))->assertStatus(202);
-    expect(User::query()->where('email', 'kofi@example.com')->sole()->name)->toBe('Kofi');
-
+    $r = $this->postJson('/api/v1/setup', signupPayload(['shop' => 'Kofi Phones', 'name' => 'Kofi', 'email' => 'kofi@example.com']))
+        ->assertCreated()->assertJsonPath('data.pending', false)->assertJsonPath('data.user.shop.name', 'Kofi Phones');
     $kofi = User::query()->where('email', 'kofi@example.com')->sole();
-    expect($kofi->is_active)->toBeFalse()->and($kofi->isPending())->toBeTrue();
-    expectApiError($this->postJson('/api/v1/auth/login', ['email' => 'kofi@example.com', 'password' => 'Kente-Market-77']), 403, 'ACCOUNT_PENDING');
-
-    // The developer approves; Kofi signs in with his own password.
-    $dev = User::query()->where('email', 'developer@plug.test')->sole();
-    $dev->forceFill(['must_change_password' => false])->save(); // after choosing their own password
-    $this->actingAs($dev)->postJson("/api/v1/users/{$kofi->id}/activate")->assertOk()->assertJsonPath('data.is_pending', false);
+    expect($kofi->is_active)->toBeTrue()->and($kofi->isPending())->toBeFalse()
+        ->and($kofi->shop_id)->not->toBe(User::query()->where('email', 'ama@example.com')->value('shop_id'));
+    app('auth')->forgetGuards();
+    $this->withToken($r->json('data.token'))->getJson('/api/v1/products')->assertOk();
     app('auth')->forgetGuards();
     $this->postJson('/api/v1/auth/login', ['email' => 'kofi@example.com', 'password' => 'Kente-Market-77'])->assertOk();
+
+    // A used email is refused, and nothing is created.
+    expectApiError($this->postJson('/api/v1/setup', signupPayload(['email' => 'kofi@example.com', 'name' => 'Imposter'])), 422, 'ACCOUNT_EXISTS');
+    expect(User::query()->where('email', 'kofi@example.com')->sole()->name)->toBe('Kofi');
+});
+
+it('lets in someone who signed up when sign-ups still waited for approval', function () {
+    $this->postJson('/api/v1/setup', signupPayload())->assertCreated();
+    $old = User::factory()->seller()->create(['email' => 'old@example.com', 'is_active' => false, 'last_login_at' => null, 'password' => 'Kente-Market-77']);
+    expect($old->isPending())->toBeTrue();
+    app('auth')->forgetGuards();
+
+    $this->postJson('/api/v1/auth/login', ['email' => 'old@example.com', 'password' => 'Kente-Market-77'])->assertOk();
+    expect($old->fresh()->is_active)->toBeTrue();
 });
 
 it('checks the password and refuses the developer email', function () {
@@ -85,18 +90,18 @@ it('silently drops bot sign-ups that fill the hidden field', function () {
     expect(User::query()->where('email', 'bot@example.com')->exists())->toBeFalse();
 });
 
-it('caps how many sign-ups can wait for approval', function () {
-    config(['shopstock.signup.max_pending' => 2]);
+it('caps how many people can sign up in an hour', function () {
+    config(['shopstock.signup.max_per_hour' => 3]);
     $this->postJson('/api/v1/setup', signupPayload())->assertCreated();
-    $this->postJson('/api/v1/setup', signupPayload(['email' => 'a@example.com']))->assertStatus(202);
-    $this->postJson('/api/v1/setup', signupPayload(['email' => 'b@example.com']))->assertStatus(202);
+    $this->postJson('/api/v1/setup', signupPayload(['email' => 'a@example.com']))->assertCreated();
+    $this->postJson('/api/v1/setup', signupPayload(['email' => 'b@example.com']))->assertCreated();
     expectApiError($this->postJson('/api/v1/setup', signupPayload(['email' => 'c@example.com'])), 429, 'SIGNUP_FULL');
 });
 
 it('limits sign-up attempts from one address', function () {
     $this->postJson('/api/v1/setup', signupPayload())->assertCreated();
     foreach (range(1, 4) as $i) {
-        $this->postJson('/api/v1/setup', signupPayload(['email' => "p{$i}@example.com"]))->assertStatus(202);
+        $this->postJson('/api/v1/setup', signupPayload(['email' => "p{$i}@example.com"]))->assertCreated();
     }
     $this->postJson('/api/v1/setup', signupPayload(['email' => 'p9@example.com']))->assertStatus(429);
 });
@@ -112,10 +117,10 @@ it('lets the new owner sign in with the phone number from sign-up', function () 
     $this->postJson('/api/v1/auth/login', ['login' => '020 555 1234', 'password' => 'Kente-Market-77'])->assertOk();
 });
 
-it('gives a used phone number the same answer without creating anything', function () {
+it('refuses a used phone number without creating anything', function () {
     $this->postJson('/api/v1/setup', signupPayload(['phone' => '0205551234']))->assertCreated();
-    $before = \App\Models\User::count();
+    $before = User::count();
 
-    $this->postJson('/api/v1/setup', signupPayload(['email' => 'new@example.com', 'phone' => '020 555 1234']))->assertStatus(202);
-    expect(\App\Models\User::count())->toBe($before);
+    $this->postJson('/api/v1/setup', signupPayload(['email' => 'new@example.com', 'phone' => '020 555 1234']))->assertStatus(422)->assertJsonValidationErrors('phone');
+    expect(User::count())->toBe($before);
 });

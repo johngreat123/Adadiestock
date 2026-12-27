@@ -99,7 +99,7 @@ export default function Register() {
         <span className="grid size-20 place-items-center rounded-full bg-leaf"><CircleCheck className="size-10 text-leaf-ink" strokeWidth={1.75} /></span>
         <h1 className="mt-6 text-[28px] font-semibold tracking-tight">Account created</h1>
         <p className="mt-2 max-w-[320px] text-[15px] text-ink-soft">
-          Thank you{pendingName ? `, ${pendingName}` : ''}. Support will approve your account, then you can sign in with your email and password.
+          Thank you{pendingName ? `, ${pendingName}` : ''}. Check your email, then sign in with your email and password.
         </p>
         <Link to="/login" replace className="mt-8 flex h-14 w-full max-w-[360px] items-center justify-center rounded-full bg-inverse text-[17px] font-medium text-white">Back to sign in</Link>
       </main>

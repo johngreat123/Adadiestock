@@ -69,7 +69,10 @@ class AuthService
         }
 
         if ($user->isPending()) {
-            throw new BusinessRuleException('Your account is waiting for approval. Support will let you know when you can sign in.', 'ACCOUNT_PENDING', 403);
+            // Signed up when sign-ups still waited for approval: they no longer wait.
+            $user->forceFill(['is_active' => true])->save();
+            $this->logger->log('user.activated', $user, new: ['reason' => 'sign-up no longer needs approval'], actor: $user);
+            app(Notifier::class)->resolvePending($user);
         }
 
         $user->liftExpiredBlock();

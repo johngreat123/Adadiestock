@@ -7,6 +7,7 @@ use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\Mailables\Headers;
 
 /**
  * One branded email for everything ShopStock sends: a heading, a few
@@ -18,6 +19,15 @@ class ShopMail extends Mailable
 
     /** @var list<array{data: string, name: string, mime: string}> */
     public array $files = [];
+
+    /** Sent to many people (news): carries a List-Unsubscribe header. */
+    public bool $bulk = false;
+
+    /** The List-Unsubscribe value, set when sending (it needs the sender). */
+    public ?string $unsubscribe = null;
+
+    /** Sent by the app itself; false for a message the developer wrote. */
+    public bool $automatic = true;
 
     /**
      * @param  list<string>  $lines
@@ -46,6 +56,16 @@ class ShopMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(subject: $this->subjectLine);
+    }
+
+    public function headers(): Headers
+    {
+        return new Headers(text: array_filter([
+            'List-Unsubscribe' => $this->unsubscribe,
+            // Automatic mail: out-of-office robots should not answer it.
+            'Auto-Submitted' => $this->automatic ? 'auto-generated' : null,
+            'X-Auto-Response-Suppress' => $this->automatic ? 'OOF, AutoReply' : null,
+        ]));
     }
 
     public function content(): Content

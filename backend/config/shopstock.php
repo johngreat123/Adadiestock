@@ -58,9 +58,9 @@ return [
         'keep_days' => 60,
     ],
 
-    // Sign-ups after the first wait for approval; at most this many can wait.
+    // Everyone who signs up can sign in at once; at most this many sign-ups an hour.
     'signup' => [
-        'max_pending' => (int) env('SIGNUP_MAX_PENDING', 20),
+        'max_per_hour' => (int) env('SIGNUP_MAX_PER_HOUR', 30),
     ],
 
     // The developer (support) login, built in: created automatically when

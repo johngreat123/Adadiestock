@@ -12,6 +12,7 @@ use App\Services\Notifier;
 use App\Services\ShopInstaller;
 use App\Support\ApiResponse;
 use App\Support\InviteToken;
+use App\Support\MailSettings;
 use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,11 +22,13 @@ use LogicException;
 use Throwable;
 
 /**
- * Sign-up. The first person to register creates the shop (shop name, their
- * details, their own password) and is signed in at once; the built-in
- * developer login (DEVELOPER_EMAIL / DEVELOPER_PASSWORD in .env) is created
- * at the same time. Anyone who signs up later waits until the developer
- * approves them (Support → Users), so a stranger cannot get into the shop.
+ * Sign-up. Everyone who registers gets their own account and their own shop
+ * and is signed in at once; nobody sees anyone else's shop. The first
+ * sign-up also sets the site up (tables, roles, the built-in developer
+ * login from DEVELOPER_EMAIL / DEVELOPER_PASSWORD in .env).
+ *
+ * After signing up the person gets a welcome email with a code to confirm
+ * their email, and the support mailbox gets a "new sign-up" email.
  */
 class SetupController extends Controller
 {
@@ -72,7 +75,7 @@ class SetupController extends Controller
         }
 
         if (! $first) {
-            return $this->pending($data, $logger);
+            return $this->later($data, $request, $logger);
         }
 
         $lock = Cache::lock('shopstock:register', 60);
@@ -83,60 +86,82 @@ class SetupController extends Controller
             $owner = $this->installer->registerOwner($data);
             self::creditInvite($owner, $request->input('invite'));
         } catch (LogicException) {
-            // Someone created the shop a moment earlier: this sign-up waits for approval.
-            return $this->pending($data, $logger);
+            // Someone set the site up a moment earlier: this is an ordinary sign-up.
+            return $this->later($data, $request, $logger);
         } catch (Throwable $e) {
-            report($e);
-            // Details go to the log, never to the browser (they can reveal the server).
-            $detail = app()->isProduction() ? 'Please try again, or contact support.' : $e->getMessage();
-
-            return ApiResponse::error('Sign-up failed. '.$detail, 'SETUP_FAILED', 500);
+            return self::failed($e);
         } finally {
             $lock->release();
         }
 
-        $logger->log('auth.registered', $owner, new: ['ip' => $request->ip(), 'first' => true], actor: $owner);
-        app(MailCenter::class)->welcome($owner, pending: false);
+        return $this->welcome($owner, $request, $logger, ['first' => true]);
+    }
+
+    /**
+     * A sign-up once the site is set up: their own shop, signed in at once.
+     * The number of sign-ups an hour is capped against floods.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function later(array $data, Request $request, ActivityLogger $logger): JsonResponse
+    {
+        $email = mb_strtolower(trim((string) $data['email']));
+        $taken = ['email' => 'This email already has an account. Sign in, or use Forgot password.', 'phone' => 'This phone number already has an account. Sign in, or use Forgot password.'];
+        if (User::query()->where('email', $email)->exists()) {
+            return ApiResponse::error($taken['email'], 'ACCOUNT_EXISTS', 422, ['email' => [$taken['email']]]);
+        }
+        if (User::query()->where('phone', Phone::normalize((string) $data['phone']))->exists()) {
+            return ApiResponse::error($taken['phone'], 'ACCOUNT_EXISTS', 422, ['phone' => [$taken['phone']]]);
+        }
+        $lastHour = User::query()->where('role', Role::Seller->value)->where('created_at', '>=', now()->subHour())->count();
+        if ($lastHour >= (int) config('shopstock.signup.max_per_hour', 30)) {
+            return ApiResponse::error('Many people are signing up right now. Please try again in an hour.', 'SIGNUP_FULL', 429);
+        }
+
+        try {
+            $user = $this->installer->registerSeller($data);
+            self::creditInvite($user, $request->input('invite'));
+        } catch (Throwable $e) {
+            return self::failed($e);
+        }
+        app(Notifier::class)->send('user.signed_up', "{$user->name} signed up", ($user->shop?->name ? "Shop: {$user->shop->name}. " : '')."{$user->email} can use the app now.", "/support?user={$user->id}#users", [Role::Developer]);
+
+        return $this->welcome($user, $request, $logger, []);
+    }
+
+    /**
+     * Signed in at once: the welcome email (with the code that confirms the
+     * email), the alert to the support mailbox and a sign-in token.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    private function welcome(User $user, Request $request, ActivityLogger $logger, array $extra): JsonResponse
+    {
+        $logger->log('auth.registered', $user, new: ['ip' => $request->ip()] + $extra, actor: $user);
+        $mail = app(MailCenter::class);
+        $mail->welcome($user, MailSettings::enabled('welcome') && filled($user->email) ? AccountController::issueCode($user) : null);
+        $mail->signupAlert($user, $request->ip());
+
         $minutes = config('sanctum.expiration');
         $expiresAt = $minutes ? now()->addMinutes((int) $minutes) : null;
-        $token = $owner->createToken('web', ['*'], $expiresAt);
-        $owner->forceFill(['last_login_at' => now()])->save();
+        $token = $user->createToken('web', ['*'], $expiresAt);
+        $user->forceFill(['last_login_at' => now()])->save();
 
         return ApiResponse::ok([
             'pending' => false,
             'token' => $token->plainTextToken,
             'expires_at' => $expiresAt?->toIso8601String(),
-            'user' => new MeResource($owner->fresh()),
+            'user' => new MeResource($user->fresh()),
         ], status: 201);
     }
 
-    /**
-     * A later sign-up waits for approval. The answer is the same whether or
-     * not the email is already used (nobody can find out who has an
-     * account), and the number of waiting sign-ups is capped against floods.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    private function pending(array $data, ActivityLogger $logger): JsonResponse
+    private static function failed(Throwable $e): JsonResponse
     {
-        $answer = ApiResponse::ok(['pending' => true, 'name' => $data['name']], status: 202);
-        $email = mb_strtolower(trim((string) $data['email']));
+        report($e);
+        // Details go to the log, never to the browser (they can reveal the server).
+        $detail = app()->isProduction() ? 'Please try again, or contact support.' : $e->getMessage();
 
-        if (User::query()->where('email', $email)->orWhere('phone', Phone::normalize((string) $data['phone']))->exists()) {
-            return $answer;
-        }
-        $waiting = User::query()->where('is_active', false)->whereNull('last_login_at')->whereNull('removed_at')->count();
-        if ($waiting >= (int) config('shopstock.signup.max_pending', 20)) {
-            return ApiResponse::error('Sign-up is closed for now. Please contact support.', 'SIGNUP_FULL', 429);
-        }
-
-        $user = $this->installer->registerPending($data);
-        self::creditInvite($user, request()->input('invite'));
-        $logger->log('auth.registered', $user, new: ['ip' => request()->ip(), 'pending' => true], actor: $user);
-        app(MailCenter::class)->welcome($user, pending: true);
-        app(Notifier::class)->send('user.pending', "{$user->name} signed up", "{$user->email} is waiting for your approval.", "/support?user={$user->id}#users", [Role::Developer]);
-
-        return $answer;
+        return ApiResponse::error('Sign-up failed. '.$detail, 'SETUP_FAILED', 500);
     }
 
     /** Signed up through someone's share link: remember who brought them. */

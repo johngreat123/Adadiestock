@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\Role;
+use App\Http\Controllers\Api\V1\AccountController;
 use App\Mail\ShopMail;
 use App\Models\MailLog;
 use App\Models\User;
@@ -32,20 +33,84 @@ class MailCenter
      * Account emails
      * ---------------------------------------------------------------- */
 
-    public function welcome(User $user, bool $pending): void
+    /**
+     * Sent at sign-up. Carries the 6-digit code, so the new person can
+     * confirm their email straight away (Settings → Account).
+     */
+    public function welcome(User $user, ?string $code = null): void
     {
         if (! MailSettings::enabled('welcome')) {
             return;
         }
-        $this->later('account', $user->email, $this->mail(
-            $pending ? 'Your ShopStock account is waiting for approval' : 'Welcome to ShopStock',
-            $pending ? "Thanks for signing up, {$this->first($user)}" : "Welcome, {$this->first($user)}!",
-            $pending
-                ? ['We have your sign-up. Support will check it and let you know by email when you can sign in.']
-                : ['Your shop is ready. Add the goods you have, then start selling — the stock goes down by itself.'],
-            button: $pending ? null : ['label' => 'Open ShopStock', 'url' => $this->appUrl()],
-            after: ['Sign in with your phone number or this email address.'],
-        ));
+        $shop = $user->shop?->name;
+        $mail = $this->mail(
+            "Welcome to ShopStock, {$this->first($user)}",
+            "Welcome, {$this->first($user)}!",
+            array_values(array_filter([
+                $shop ? "Your shop \u{201C}{$shop}\u{201D} is ready. Add the goods you have, then start selling: the stock goes down by itself." : 'Your account is ready. Open ShopStock and name your shop to start.',
+                $code ? 'To confirm your email address, type this code in ShopStock (More → Settings → My account):' : null,
+            ])),
+            code: $code,
+            button: ['label' => 'Open ShopStock', 'url' => $this->appUrl()],
+            after: array_values(array_filter([
+                $code ? 'The code works for '.AccountController::MINUTES.' minutes. The app can send a new one at any time.' : null,
+                'Sign in with your phone number or this email address.',
+                'Did not sign up? Ignore this email or reply to tell us.',
+            ])),
+        );
+        $mail->shop = $shop ?: 'ShopStock';
+        $this->later('account', $user->email, $mail);
+    }
+
+    /** Tells the support mailbox (the account address, e.g. it@) that someone signed up. */
+    public function signupAlert(User $user, ?string $ip): void
+    {
+        if (! MailSettings::enabled('signup_alert')) {
+            return;
+        }
+        $c = MailSettings::current();
+        $to = $c['account_address'] ?: $c['info_address'];
+        if (! filled($to) || mb_strtolower((string) $to) === mb_strtolower((string) $user->email)) {
+            return;
+        }
+        $mail = $this->mail(
+            "New sign-up: {$user->name}",
+            'Someone signed up',
+            ["{$user->name} created a ShopStock account and can use it now."],
+            rows: [
+                ['Name', $user->name],
+                ['Email', (string) $user->email],
+                ['Phone', (string) ($user->phone ?: '—')],
+                ['Shop', (string) ($user->shop?->name ?: 'Not named yet')],
+                ['When', now()->timezone(config('app.timezone'))->format('j M Y, g:i a')],
+                ['Network', (string) ($ip ?: '—')],
+            ],
+            button: ['label' => 'See users', 'url' => $this->appUrl('support#users')],
+            after: ['Not expected? Block the account or hide the shop in Developer tools.'],
+        );
+        $mail->shop = 'ShopStock';
+        $this->later('account', $to, $mail);
+    }
+
+    /**
+     * An email from the developer to one person, sent now. Only to a
+     * confirmed address, so it never goes to a mistyped stranger.
+     *
+     * @return string|null null when sent, else a short error
+     */
+    public function direct(User $user, string $subject, string $body): ?string
+    {
+        $mail = $this->mail(
+            $subject,
+            $subject,
+            array_values(array_filter(array_map('trim', preg_split('/\n{2,}|\r\n\r\n/', $body) ?: []))) ?: [$body],
+            button: ['label' => 'Open ShopStock', 'url' => $this->appUrl()],
+            after: ["Hello {$this->first($user)}, this message is from ShopStock support. Reply to this email to answer."],
+        );
+        $mail->shop = $user->shop?->name ?: 'ShopStock';
+        $mail->automatic = false;
+
+        return $this->send('info', (string) $user->email, $mail);
     }
 
     public function approved(User $user): void
@@ -141,13 +206,15 @@ class MailCenter
         $people = User::query()->where('is_active', true)->whereNull('removed_at')->get()
             ->filter(fn (User $u) => $u->wantsEmail('news') && $this->deliverable($u->email));
         foreach ($people as $user) {
-            $this->later('info', $user->email, $this->mail(
+            $mail = $this->mail(
                 $subject,
                 $subject,
                 array_values(array_filter(array_map('trim', preg_split('/\n{2,}/', $body) ?: []))),
                 button: ['label' => 'Open ShopStock', 'url' => $this->appUrl()],
-                after: ['Update the app when it asks you to, to get the new features.'],
-            ));
+                after: ['Update the app when it asks you to, to get the new features.', 'No more news emails? Turn them off in the app: More → Email & notifications.'],
+            );
+            $mail->bulk = true;
+            $this->later('info', $user->email, $mail);
         }
 
         return $people->count();
@@ -223,6 +290,8 @@ class MailCenter
         $setup = MailSettings::mailer($sender);
         $mail->from = []; // from() adds; a retry must not carry two senders
         $mail->from($setup['address'], $setup['name']);
+        // Mail sent to many people says how to stop it: inbox providers expect that of bulk mail.
+        $mail->unsubscribe = $mail->bulk ? "<mailto:{$setup['address']}?subject=unsubscribe>, <{$this->appUrl('settings')}>" : null;
 
         try {
             if (app()->environment('testing')) {

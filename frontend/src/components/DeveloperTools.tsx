@@ -327,7 +327,8 @@ export function NewsCard() {
 
 /* ------------------------------- Devices ------------------------------- */
 
-type MessageTarget = { userId: number; userName: string; device: DeviceSummary | null }
+/** emailVerified: known from the user list; unknown (undefined) from the device list. */
+export type MessageTarget = { userId: number; userName: string; device: DeviceSummary | null; emailVerified?: boolean; email?: string }
 
 /**
  * Every phone and tablet the app runs on, grouped by person: its code
@@ -398,19 +399,21 @@ export function DevicesCard() {
   )
 }
 
-function MessageSheet({ target, onClose }: { target: MessageTarget | null; onClose: () => void }) {
+export function MessageSheet({ target, onClose }: { target: MessageTarget | null; onClose: () => void }) {
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
+  const [byEmail, setByEmail] = useState(false)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
-  useEffect(() => { if (target) { setTitle(''); setBody(''); setNote(null) } }, [target])
+  useEffect(() => { if (target) { setTitle(''); setBody(''); setNote(null); setByEmail(false) } }, [target])
+  const canEmail = target?.emailVerified !== false
 
   async function send() {
     if (!target) return
     setBusy(true); setNote(null)
     try {
-      const r = await system.message({ user_id: target.userId, device_id: target.device?.id ?? null, title: title.trim(), body: body.trim() || undefined })
-      setNote({ ok: true, text: `Sent to ${r.to}. It shows at once if the app is open, otherwise when it is next opened.` })
+      const r = await system.message({ user_id: target.userId, device_id: target.device?.id ?? null, title: title.trim(), body: body.trim() || undefined, email: byEmail && canEmail })
+      setNote({ ok: true, text: `Sent to ${r.to}. In the app it shows at once if it is open, otherwise when it is next opened.` })
       setTitle(''); setBody('')
     } catch (e) { setNote({ ok: false, text: msg(e) }) } finally { setBusy(false) }
   }
@@ -422,10 +425,19 @@ function MessageSheet({ target, onClose }: { target: MessageTarget | null; onClo
           <p className="rounded-2xl bg-cream-deep px-3 py-2 text-[14px]">
             To: <b>{target.userName}</b> {target.device ? <>· only <b>{target.device.code}</b> ({target.device.label})</> : '· all their devices'}
           </p>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Title, e.g. Please update the app" aria-label="Message title"
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={byEmail ? 'Subject, e.g. Your shop is ready' : 'Title, e.g. Please update the app'} aria-label="Message title"
             className="h-12 rounded-full bg-card px-4 outline-none focus:ring-2 focus:ring-ink" />
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} maxLength={300} aria-label="Message"
-            placeholder="Message (optional)" className="rounded-[20px] bg-card p-4 outline-none focus:ring-2 focus:ring-ink" />
+          <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={byEmail ? 6 : 3} maxLength={byEmail ? 3000 : 300} aria-label="Message"
+            placeholder={byEmail ? 'Message. Leave an empty line between paragraphs.' : 'Message (optional)'} className="rounded-[20px] bg-card p-4 outline-none focus:ring-2 focus:ring-ink" />
+          <label className={`flex items-center justify-between gap-3 rounded-2xl bg-cream-deep px-4 py-3 text-[14px] ${canEmail ? '' : 'opacity-60'}`}>
+            <span>
+              <span className="flex items-center gap-1.5 font-medium"><Mail className="size-4" /> Also send by email</span>
+              <span className="block text-[12.5px] text-muted">
+                {canEmail ? (target.email ? `To ${target.email}. ` : '') + 'Only to a confirmed email. The app shows the first 300 characters.' : 'They have not confirmed their email yet.'}
+              </span>
+            </span>
+            <input type="checkbox" className="size-5 accent-ink" checked={byEmail && canEmail} disabled={!canEmail} onChange={(e) => setByEmail(e.target.checked)} />
+          </label>
           <button type="button" onClick={() => void send()} disabled={busy || title.trim().length < 2}
             className="flex h-12 items-center justify-center gap-2 rounded-full bg-inverse font-medium text-white disabled:opacity-50">
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Send

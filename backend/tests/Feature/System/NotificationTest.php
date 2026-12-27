@@ -5,7 +5,6 @@ use App\Models\AppNotification;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Str;
-use Laravel\Sanctum\Sanctum;
 
 function notifyStocked(int $qty): Product
 {
@@ -60,35 +59,24 @@ it('tells the developer about a new sign-up', function () {
     $pw = ['password' => 'Kente-Market-77', 'password_confirmation' => 'Kente-Market-77'];
     $this->postJson('/api/v1/setup', ['shop' => 'Plug', 'name' => 'Ama', 'email' => 'ama@example.com', 'phone' => '0241110001'] + $pw)->assertCreated();
     User::query()->where('email', 'dev@plug.test')->update(['last_login_at' => now()]);
-    $this->postJson('/api/v1/setup', ['name' => 'Kofi', 'email' => 'kofi@example.com', 'phone' => '0241110002'] + $pw)->assertStatus(202);
+    $this->postJson('/api/v1/setup', ['name' => 'Kofi', 'email' => 'kofi@example.com', 'phone' => '0241110002'] + $pw)->assertCreated();
 
     $dev = User::query()->where('email', 'dev@plug.test')->sole();
-    expect(AppNotification::query()->where('user_id', $dev->id)->where('type', 'user.pending')->value('title'))->toBe('Kofi signed up');
+    expect(AppNotification::query()->where('user_id', $dev->id)->where('type', 'user.signed_up')->value('title'))->toBe('Kofi signed up');
 });
 
-it('closes the "waiting for approval" alert when the account is approved', function () {
-    config(['shopstock.developer' => ['name' => 'Support', 'email' => 'dev@plug.test', 'password' => 'Dev-Secret-2026!']]);
-    $pw = ['password' => 'Shop-Strong-2026', 'password_confirmation' => 'Shop-Strong-2026'];
-    $this->postJson('/api/v1/setup', ['shop' => 'Plug', 'name' => 'Ama', 'email' => 'ama@example.com', 'phone' => '0241110001'] + $pw)->assertCreated();
-    User::query()->where('email', 'dev@plug.test')->update(['last_login_at' => now()]);
-    $this->app['auth']->forgetGuards();
-    $this->postJson('/api/v1/setup', ['name' => 'Kofi Mensah', 'email' => 'kofi@example.com', 'phone' => '0241110002'] + $pw)->assertStatus(202);
+it('closes an old "waiting for approval" alert when the account is approved', function () {
+    $dev = actingAsRole(Role::Developer);
+    $kofi = User::factory()->seller()->create(['name' => 'Kofi Mensah', 'is_active' => false, 'last_login_at' => null]);
+    $alert = AppNotification::query()->create(['user_id' => $dev->id, 'type' => 'user.pending', 'title' => 'Kofi Mensah signed up',
+        'body' => "{$kofi->email} is waiting for your approval.", 'link' => "/support?user={$kofi->id}#users"]);
 
-    $dev = User::query()->where('email', 'dev@plug.test')->sole();
-    $kofi = User::query()->where('email', 'kofi@example.com')->sole();
-    $alert = AppNotification::query()->where('user_id', $dev->id)->where('type', 'user.pending')->sole();
-    expect($alert->read_at)->toBeNull();
-
-    $dev->forceFill(['must_change_password' => false])->save();
-    Sanctum::actingAs($dev->fresh());
-    $this->getJson('/api/v1/notifications')->assertJsonPath('meta.unread', 1);
     $this->postJson("/api/v1/users/{$kofi->id}/activate")->assertOk();
 
     $alert->refresh();
     expect($alert->type)->toBe('user.approved')
         ->and($alert->title)->toBe('Kofi Mensah was approved ✓')
         ->and($alert->read_at)->not->toBeNull();
-    $this->getJson('/api/v1/notifications')->assertJsonPath('meta.unread', 0);
 });
 
 it('never gives a notification a link to another site', function () {

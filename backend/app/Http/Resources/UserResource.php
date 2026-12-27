@@ -26,6 +26,7 @@ class UserResource extends JsonResource
             'is_active' => $this->is_active,
             'is_locked' => $this->isLocked(),
             'is_pending' => $this->isPending(),
+            'email_verified' => $this->email_verified_at !== null,
             'must_change_password' => $this->must_change_password,
             'last_login_at' => $this->last_login_at?->toIso8601String(),
         ];

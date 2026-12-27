@@ -36,7 +36,8 @@ class MailSettings
 
     /** Automatic emails that can be switched off. */
     public const EVENTS = [
-        'welcome' => 'Welcome email after sign-up',
+        'welcome' => 'Welcome email after sign-up (with the email code)',
+        'signup_alert' => 'New sign-up alert to the account mailbox',
         'approved' => 'Account approved',
         'login_alert' => 'Sign-in alert',
         'password_changed' => 'Password changed',
@@ -320,6 +321,8 @@ class MailSettings
                 'username' => $c[$sender.'_address'],
                 'password' => $c[$sender.'_password'],
                 'timeout' => 20,
+                // Greet the mail server with the site's own name, not [127.0.0.1]: filters score that as spam.
+                'local_domain' => parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'localhost',
                 'auto_tls' => $c['encryption'] !== 'none',
             ],
             'address' => $address,

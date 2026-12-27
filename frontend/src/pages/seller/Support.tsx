@@ -1,10 +1,10 @@
 import { useNotifications } from '../../store/useNotifications'
-import { CircleCheck, CircleX, Copy, DatabaseBackup, DatabaseZap, KeyRound, LockOpen, Mail, Phone, ShieldAlert, ShieldCheck, Trash2, User, UserCheck, UserPlus, UserX } from 'lucide-react'
+import { CircleCheck, CircleX, Copy, MessageSquareText, DatabaseBackup, DatabaseZap, KeyRound, LockOpen, Mail, Phone, ShieldAlert, ShieldCheck, Trash2, User, UserCheck, UserPlus, UserX } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BottomSheet } from '../../components/BottomSheet'
 import { AccessCard } from '../../components/AccessCard'
 import { LayoutCard } from '../../components/LayoutCard'
-import { AppUpdatesCard, DevicesCard, BackupList, DangerZoneCard, EmailSettingsCard, NewsCard, ShopOverviewCard, ShopsCard } from '../../components/DeveloperTools'
+import { AppUpdatesCard, DevicesCard, BackupList, DangerZoneCard, EmailSettingsCard, MessageSheet, NewsCard, ShopOverviewCard, ShopsCard, type MessageTarget } from '../../components/DeveloperTools'
 import { ConfirmSheet } from '../../components/ConfirmSheet'
 import { Field } from '../../components/Field'
 import { TopBar } from '../../components/TopBar'
@@ -18,7 +18,7 @@ import { admin, system, type StaffUser } from '../../services/shop'
 type Pending = { kind: 'reset' | 'unlock' | 'deactivate' | 'activate' | 'approve' | 'remove'; user: StaffUser }
 
 const ACTION_TEXT: Record<Pending['kind'], { title: string; label: string; body: string }> = {
-  approve: { title: 'Approve this account?', label: 'Yes, approve', body: 'They signed up themselves. Once approved they can sign in with their own password and use the shop.' },
+  approve: { title: 'Let this person in now?', label: 'Yes, let in', body: 'They signed up before sign-ups opened straight away. They can also get in by simply signing in.' },
   reset: { title: 'Reset password?', label: 'Yes, reset', body: 'They are signed out on every phone and get a temporary password to change at sign-in.' },
   unlock: { title: 'Unlock account?', label: 'Yes, unlock', body: 'Clears the failed sign-in count so they can try again now.' },
   deactivate: { title: 'Block this account?', label: 'Yes, block', body: 'They are signed out everywhere and cannot sign in until you unblock them.' },
@@ -42,6 +42,7 @@ export default function Support() {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [temp, setTemp] = useState<{ name: string; password: string } | null>(null)
   const [adding, setAdding] = useState(false)
+  const [messageTo, setMessageTo] = useState<MessageTarget | null>(null)
 
   async function run(key: string, task: () => Promise<string>) {
     setBusy(key)
@@ -128,6 +129,7 @@ export default function Support() {
                         {!u.is_active && !u.is_pending && <Pill className="bg-danger-soft text-danger">Blocked</Pill>}
                         {u.is_locked && <Pill className="bg-sun">Locked</Pill>}
                         {u.must_change_password && <Pill className="bg-cream-deep">Must change password</Pill>}
+                        {u.email_verified ? <Pill className="bg-leaf text-leaf-ink">Email confirmed</Pill> : <Pill className="bg-cream-deep">Email not confirmed</Pill>}
                         {u.is_active && !u.is_locked && !u.must_change_password && <Pill className="bg-leaf text-leaf-ink">Active</Pill>}
                       </div>
                     </div>
@@ -144,12 +146,19 @@ export default function Support() {
                           ? <ActionButton icon={<UserX className="size-4" />} onClick={() => setPending({ kind: 'deactivate', user: u })}>Block</ActionButton>
                           : <ActionButton icon={<UserCheck className="size-4" />} onClick={() => setPending({ kind: 'activate', user: u })}>Unblock</ActionButton>}
                         <ActionButton icon={<Trash2 className="size-4" />} onClick={() => setPending({ kind: 'remove', user: u })}>Remove</ActionButton>
+                        <div className="col-span-2">
+                          <ActionButton icon={<MessageSquareText className="size-4" />}
+                            onClick={() => setMessageTo({ userId: u.id, userName: u.name, device: null, emailVerified: u.email_verified, email: u.email })}>
+                            {u.email_verified ? 'Message or email' : 'Message in the app'}
+                          </ActionButton>
+                        </div>
                       </div>
                     )}
                   </li>
                 ))}
               </ul>
               {data.owners.length === 0 && <p className="text-muted">No users yet.</p>}
+              <MessageSheet target={messageTo} onClose={() => setMessageTo(null)} />
             </Card>
 
             <ShopOverviewCard />

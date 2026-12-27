@@ -2,6 +2,7 @@
 
 use App\Enums\Role;
 use App\Mail\ShopMail;
+use App\Models\AppNotification;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\StockLedger;
@@ -99,6 +100,78 @@ it('emails the person when the developer approves their sign-up', function () {
     actingAsRole(Role::Developer);
     $this->postJson("/api/v1/users/{$pending->id}/activate")->assertOk();
     Mail::assertSent(ShopMail::class, fn (ShopMail $m) => $m->hasTo($pending->email) && str_contains($m->subjectLine, 'sign in'));
+});
+
+// --- Sign-up emails and emailing one person ---
+
+it('welcomes a new sign-up with a code that confirms the email, and tells the account mailbox', function () {
+    actingAsRole(Role::Developer);
+    $this->putJson('/api/v1/system/mail', [
+        'host' => 'mail.example.org', 'port' => 465, 'encryption' => 'ssl',
+        'account_address' => 'it@example.org', 'account_password' => 'secret-one',
+        'info_address' => 'info@example.org', 'info_password' => 'secret-two',
+    ])->assertOk();
+    $this->app['auth']->forgetGuards();
+    Mail::fake();
+
+    $r = $this->postJson('/api/v1/setup', ['shop' => 'Abena Fabrics', 'name' => 'Abena Owusu', 'email' => 'abena@shop.example', 'phone' => '0244556677',
+        'password' => 'Secret#123', 'password_confirmation' => 'Secret#123'])->assertCreated();
+
+    $code = null;
+    Mail::assertSent(ShopMail::class, function (ShopMail $m) use (&$code) {
+        if ($m->hasTo('abena@shop.example') && str_starts_with($m->subjectLine, 'Welcome')) {
+            $code = $m->code;
+
+            return $m->shop === 'Abena Fabrics';
+        }
+
+        return false;
+    });
+    Mail::assertSent(ShopMail::class, fn (ShopMail $m) => $m->hasTo('it@example.org') && $m->subjectLine === 'New sign-up: Abena Owusu'
+        && in_array(['Shop', 'Abena Fabrics'], $m->rows, true) && in_array(['Email', 'abena@shop.example'], $m->rows, true));
+    expect($code)->toMatch('/^\d{6}$/');
+
+    // The code from the welcome email confirms the address.
+    $this->withToken($r->json('data.token'))->postJson('/api/v1/me/email/verify', ['code' => $code])
+        ->assertOk()->assertJsonPath('data.user.email_verified', true);
+});
+
+it('lets the developer email one person once their email is confirmed, and shows it in the app too', function () {
+    $kofi = User::factory()->role(Role::Seller)->create(['email' => 'kofi@shop.example', 'email_verified_at' => null]);
+    actingAsRole(Role::Developer);
+
+    expectApiError($this->postJson('/api/v1/system/messages', ['user_id' => $kofi->id, 'title' => 'Hello', 'body' => 'Hi', 'email' => true]), 422, 'EMAIL_UNVERIFIED');
+    Mail::assertNothingSent();
+    expect(AppNotification::query()->where('user_id', $kofi->id)->count())->toBe(0);
+    $this->getJson('/api/v1/system/status')->assertOk();
+
+    $kofi->forceFill(['email_verified_at' => now()])->save();
+    $long = str_repeat('More words here. ', 40);
+    $this->postJson('/api/v1/system/messages', ['user_id' => $kofi->id, 'title' => 'Your shop is ready', 'body' => "First part.\n\n{$long}", 'email' => true])
+        ->assertOk()->assertJsonPath('data.emailed', true);
+
+    Mail::assertSent(ShopMail::class, fn (ShopMail $m) => $m->hasTo('kofi@shop.example') && $m->subjectLine === 'Your shop is ready'
+        && $m->lines[0] === 'First part.' && ! $m->automatic && ! isset($m->headers()->text['Auto-Submitted']));
+    $note = AppNotification::query()->where('user_id', $kofi->id)->sole();
+    expect($note->title)->toBe('Your shop is ready')->and(mb_strlen((string) $note->body))->toBeLessThanOrEqual(300);
+
+    // Without email: only in the app, as before.
+    Mail::fake();
+    $this->postJson('/api/v1/system/messages', ['user_id' => $kofi->id, 'title' => 'Please update the app'])->assertOk()->assertJsonPath('data.emailed', false);
+    Mail::assertNothingSent();
+});
+
+it('marks news with an unsubscribe header and keeps the plain text readable', function () {
+    User::factory()->role(Role::Seller)->create();
+    actingAsRole(Role::Developer);
+    $this->postJson('/api/v1/system/news', ['subject' => "What's new", 'body' => "Tom & Jerry's shop can email reports."])->assertOk();
+
+    Mail::assertSent(ShopMail::class, function (ShopMail $m) {
+        $text = view('emails.shop-text', $m->buildViewData())->render();
+
+        return $m->bulk && str_contains((string) ($m->headers()->text['List-Unsubscribe'] ?? ''), 'mailto:')
+            && str_contains($text, "Tom & Jerry's") && ! str_contains($text, '&#039;') && ! str_contains($text, '&amp;');
+    });
 });
 
 // --- Developer email settings ---

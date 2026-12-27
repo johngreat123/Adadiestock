@@ -68,7 +68,7 @@ class AccountController extends Controller
         if ($error !== null && app()->isProduction()) {
             throw new BusinessRuleException("The code could not be emailed: {$error}", 'MAIL_FAILED', 503);
         }
-        Cache::put($key, ['hash' => Hash::make($code), 'expires' => now()->addMinutes(self::MINUTES)->getTimestamp(), 'sent_at' => now()->getTimestamp(), 'sends' => ($data['sends'] ?? 0) + 1, 'tries' => 0], now()->addHour());
+        self::remember($user, $code, $data);
         $logger->log('auth.email_code_sent', $user, actor: $user);
 
         return ApiResponse::ok(['verified' => false, 'sent_to' => self::mask((string) $user->email), 'minutes' => self::MINUTES, 'resend_in' => self::RESEND_SECONDS]
@@ -166,6 +166,24 @@ class AccountController extends Controller
         if (! $user->hasVerifiedEmail()) {
             throw new BusinessRuleException('Confirm your email first: we send a 6-digit code to it.', 'EMAIL_UNVERIFIED', 403);
         }
+    }
+
+    /**
+     * A fresh code for the welcome email, so a new person can confirm their
+     * email straight from it. Counts as a send (the 30-second wait applies).
+     */
+    public static function issueCode(User $user): string
+    {
+        $code = (string) random_int(100000, 999999);
+        self::remember($user, $code, (array) Cache::get(self::key($user), []));
+
+        return $code;
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private static function remember(User $user, string $code, array $data): void
+    {
+        Cache::put(self::key($user), ['hash' => Hash::make($code), 'expires' => now()->addMinutes(self::MINUTES)->getTimestamp(), 'sent_at' => now()->getTimestamp(), 'sends' => ($data['sends'] ?? 0) + 1, 'tries' => 0], now()->addHour());
     }
 
     private static function key(User $user): string

@@ -8,6 +8,7 @@ use App\Models\AppNotification;
 use App\Models\Device;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\MailCenter;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -91,7 +92,8 @@ class DeviceController extends Controller
 
     /**
      * Developer: a message to one person (all their devices) or to one device.
-     * It arrives live under the bell and as a banner.
+     * It arrives live under the bell and as a banner. With "email" it is
+     * also emailed to them, only once they have confirmed their email.
      */
     public function message(Request $request, ActivityLogger $logger): JsonResponse
     {
@@ -100,7 +102,8 @@ class DeviceController extends Controller
             'user_id' => ['required', 'integer'],
             'device_id' => ['nullable', 'integer'],
             'title' => ['required', 'string', 'min:2', 'max:120'],
-            'body' => ['nullable', 'string', 'max:300'],
+            'body' => ['nullable', 'string', $request->boolean('email') ? 'max:3000' : 'max:300'],
+            'email' => ['sometimes', 'boolean'],
         ]);
         $user = User::query()->whereKey($data['user_id'])->whereNull('removed_at')->first();
         abort_if($user === null, 404);
@@ -111,13 +114,27 @@ class DeviceController extends Controller
                 return ApiResponse::error('That device is not used by this person.', 'DEVICE_MISMATCH', 422);
             }
         }
+        $body = isset($data['body']) ? trim($data['body']) : null;
+        $email = (bool) ($data['email'] ?? false);
+        if ($email) {
+            if (! $user->hasVerifiedEmail() || ! filled($user->email)) {
+                return ApiResponse::error("{$user->name} has not confirmed their email yet, so it cannot be emailed. Send it in the app only.", 'EMAIL_UNVERIFIED', 422);
+            }
+            // Sent first: if the mail server refuses, nothing is sent and it can be tried again.
+            $error = app(MailCenter::class)->direct($user, trim($data['title']), $body ?: trim($data['title']));
+            if ($error !== null) {
+                return ApiResponse::error("The email was not sent: {$error}", 'MAIL_FAILED', 503);
+            }
+        }
         AppNotification::query()->create([
             'user_id' => $user->id, 'device_id' => $device?->id, 'type' => 'dev.message',
-            'title' => trim($data['title']), 'body' => isset($data['body']) ? trim($data['body']) : null, 'link' => null,
+            'title' => trim($data['title']), 'body' => $body !== null && $body !== '' ? mb_strimwidth($body, 0, 300, '…') : null, 'link' => null,
         ]);
-        $logger->log('device.message_sent', $user, new: ['to' => $device?->code() ?? sprintf('U-%04d', $user->id), 'title' => $data['title']], actor: $request->user());
+        $logger->log('device.message_sent', $user, new: ['to' => $device?->code() ?? sprintf('U-%04d', $user->id), 'title' => $data['title'], 'email' => $email], actor: $request->user());
 
-        return ApiResponse::ok(['to' => $device ? $device->code().' ('.$user->name.')' : $user->name.' (all devices)']);
+        $to = $device ? $device->code().' ('.$user->name.')' : $user->name.' (all devices)';
+
+        return ApiResponse::ok(['to' => $email ? $to.' and by email to '.$user->email : $to, 'emailed' => $email]);
     }
 
     private function admin(Request $request): void

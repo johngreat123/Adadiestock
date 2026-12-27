@@ -117,12 +117,12 @@ it('tells only the shop it happened in about a sale, live', function () {
     expect($forAma)->toContain('sale.created')->and($forKofi)->not->toContain('sale.created');
 });
 
-it('gives a later sign-up the shop they named, ready once they are approved', function () {
+it('gives a later sign-up the shop they named, ready at once', function () {
     User::factory()->seller()->withShop()->create(); // the first owner exists
     $this->postJson('/api/v1/setup', ['shop' => 'Abena Fabrics', 'name' => 'Abena Owusu', 'email' => 'abena@shop.example', 'phone' => '0244556677', 'password' => 'Secret#123', 'password_confirmation' => 'Secret#123'])
-        ->assertStatus(202)->assertJsonPath('data.pending', true);
+        ->assertCreated()->assertJsonPath('data.pending', false);
     $abena = User::query()->where('email', 'abena@shop.example')->firstOrFail();
-    expect($abena->is_active)->toBeFalse()
+    expect($abena->is_active)->toBeTrue()
         ->and(Shop::query()->find($abena->shop_id)?->name)->toBe('Abena Fabrics')
         ->and(Shop::query()->find($abena->shop_id)?->owner_id)->toBe($abena->id);
 });

@@ -67,21 +67,17 @@ export function AccountCard() {
         <p className="mt-3 flex items-center gap-2 rounded-2xl bg-leaf px-3 py-2 text-[14px] text-leaf-ink"><CheckCircle2 className="size-4" /> {user.email} is confirmed.</p>
       ) : (
         <div className="mt-3 flex flex-col gap-3">
-          <p className="rounded-2xl bg-sun px-3 py-2 text-[14px]">Confirm your email <b>{user.email}</b>. Until then you cannot send reports by email, download your data or close your account.</p>
-          {sentTo && (
-            <Field label="6-digit code from the email" icon={KeyRound} value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
-          )}
-          {sentTo && (
-            <button type="button" disabled={busy !== null || code.length !== 6} onClick={() => void verify()}
-              className="flex h-12 items-center justify-center gap-2 rounded-full bg-inverse text-[15px] font-medium text-white disabled:opacity-60">
-              {busy === 'verify' && <Loader2 className="size-4 animate-spin" />} Confirm my email
-            </button>
-          )}
+          <p className="rounded-2xl bg-sun px-3 py-2 text-[14px]">Confirm your email <b>{user.email}</b> with the 6-digit code from your welcome email. Until then you cannot send reports by email, download your data or close your account.</p>
+          <Field label="6-digit code from the email" icon={KeyRound} value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+          <button type="button" disabled={busy !== null || code.length !== 6} onClick={() => void verify()}
+            className="flex h-12 items-center justify-center gap-2 rounded-full bg-inverse text-[15px] font-medium text-white disabled:opacity-60">
+            {busy === 'verify' && <Loader2 className="size-4 animate-spin" />} Confirm my email
+          </button>
           <button type="button" disabled={busy !== null || wait.left > 0} onClick={() => void send()} aria-live="polite"
             className="flex h-12 items-center justify-center gap-2 rounded-full border border-line text-[15px] font-medium disabled:opacity-60">
             {busy === 'send' && <Loader2 className="size-4 animate-spin" />}
-            {wait.left > 0 ? `Send a new code in ${wait.left} s` : sentTo ? 'Send a new code' : 'Email me a code'}
+            {wait.left > 0 ? `Send a new code in ${wait.left} s` : sentTo ? 'Send a new code' : 'No code? Email me one'}
           </button>
         </div>
       )}

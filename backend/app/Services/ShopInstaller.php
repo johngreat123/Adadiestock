@@ -89,22 +89,23 @@ class ShopInstaller
     }
 
     /**
-     * A later sign-up: a shop user with their own password, blocked until
-     * the developer approves them.
+     * A later sign-up: a shop user with their own password and their own
+     * shop, who can sign in at once. Nobody else's shop or stock is visible
+     * to them; the developer can still block them or hide the shop.
      *
-     * @param  array{name: string, email: string, phone?: string|null, password: string}  $data
+     * @param  array{name: string, email: string, phone?: string|null, password: string, shop?: string|null}  $data
      */
-    public function registerPending(array $data): User
+    public function registerSeller(array $data): User
     {
         return DB::transaction(function () use ($data) {
             $user = new User([
                 'name' => $data['name'], 'email' => mb_strtolower(trim($data['email'])),
                 'phone' => ($data['phone'] ?? null) ?: null, 'password' => $data['password'],
             ]);
-            $user->is_active = false;
+            $user->is_active = true;
             $user->must_change_password = false;
             $user->assignAppRole(Role::Seller);
-            // Named a shop when signing up: it is ready once they are approved.
+            // Older app versions sign up without a shop name: they are asked after signing in.
             if (filled($data['shop'] ?? null)) {
                 self::giveShop($user, (string) $data['shop']);
             }

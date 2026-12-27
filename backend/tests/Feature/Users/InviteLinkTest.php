@@ -33,12 +33,12 @@ it('records who brought a new sign-up', function () {
     $this->postJson('/api/v1/setup', [
         'name' => 'Kofi Boateng', 'email' => 'kofi@shop.test', 'phone' => '0241234567',
         'password' => 'Strong#Pass2026', 'password_confirmation' => 'Strong#Pass2026', 'invite' => $code,
-    ])->assertStatus(202);
+    ])->assertCreated();
     expect(User::query()->where('email', 'kofi@shop.test')->value('referred_by'))->toBe($owner->id);
 
     $this->postJson('/api/v1/setup', [
         'name' => 'Ama Owusu', 'email' => 'ama2@shop.test', 'phone' => '0241234568',
         'password' => 'Strong#Pass2026', 'password_confirmation' => 'Strong#Pass2026', 'invite' => 'forged',
-    ])->assertStatus(202);
+    ])->assertCreated();
     expect(User::query()->where('email', 'ama2@shop.test')->value('referred_by'))->toBeNull();
 });

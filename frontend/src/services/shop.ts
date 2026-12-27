@@ -214,6 +214,8 @@ export interface StaffUser {
   is_locked: boolean
   /** Signed up, waiting for support to approve. */
   is_pending: boolean
+  /** Confirmed their email with the 6-digit code: can be emailed. */
+  email_verified: boolean
   must_change_password: boolean
   last_login_at: string | null
 }
@@ -378,7 +380,8 @@ export const system = {
   refreshEveryone: () => api.post<{ sent: boolean }>('/system/release/refresh'),
   devices: () => api.list<DeviceSummary[]>('/system/devices'),
   removeDevice: (id: number) => api.delete<null>(`/system/devices/${id}`),
-  message: (body: { user_id: number; device_id?: number | null; title: string; body?: string }) => api.post<{ to: string }>('/system/messages', body),
+  /** In the app; with email: also by email (confirmed emails only). */
+  message: (body: { user_id: number; device_id?: number | null; title: string; body?: string; email?: boolean }) => api.post<{ to: string; emailed: boolean }>('/system/messages', body),
   danger: (body: { action: DangerAction; password: string; confirm: string; include_users?: boolean; without_backup?: boolean }) => api.post<Record<string, number | string>>('/system/danger', body),
   downloadBackup: (name: string) => api.download(`/system/backups/${encodeURIComponent(name)}`, name),
 }
