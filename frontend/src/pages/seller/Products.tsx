@@ -43,7 +43,7 @@ export default function Products() {
                   <Link to={`/products/${p.id}`} className="flex items-center gap-3 px-4 py-3">
                     <ProductThumb product={p} size="sm" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{p.name}</span>
+                      <span className="block truncate font-medium">{p.name}{p.size ? <span className="font-normal text-ink-soft"> · {p.size}</span> : null}</span>
                       <span className="text-[13px] text-muted">{money(p.selling_price)} · {p.sku}</span>
                     </span>
                     <StockPill status={p.stock_status} qty={p.stock_on_hand} />

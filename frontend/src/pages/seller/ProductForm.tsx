@@ -3,7 +3,7 @@ import { ask } from '../../components/AskDialog'
 import { CategorySheet } from './Categories'
 import { Barcode, Camera, ChevronDown, ImagePlus, Lock, Loader2, Package, Tag, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BoxQty } from '../../components/BoxQty'
 import { ConfirmSheet } from '../../components/ConfirmSheet'
 import { Field } from '../../components/Field'
@@ -15,7 +15,10 @@ import { money } from '../../lib/format'
 import { ApiError } from '../../services/api'
 import { shop, type Product, type ProductInput, type Unit } from '../../services/shop'
 
-const UNITS: Unit[] = ['piece', 'pack', 'bottle', 'carton']
+const UNITS: Unit[] = ['piece', 'bottle', 'sachet', 'cup', 'pack', 'carton', 'litre', 'gallon', 'kg', 'dozen']
+const UNIT_LABEL: Record<Unit, string> = { piece: 'Piece', bottle: 'Bottle', sachet: 'Sachet', cup: 'Cup', pack: 'Pack', carton: 'Carton', litre: 'Litre', gallon: 'Gallon', kg: 'Kg', dozen: 'Dozen' }
+/** Quick picks for the size: drinks often come small and large. */
+const SIZES = ['Small', 'Medium', 'Large', '350 ml', '500 ml', '1 L', '1.5 L']
 const MAX_PHOTOS = 3
 
 interface FormState {
@@ -49,6 +52,9 @@ export default function ProductForm() {
   const canCategories = useAuthStore((s) => s.can('categories.manage'))
   const [newCategory, setNewCategory] = useState(false)
   const existing = useApi(() => (id ? shop.product(id) : Promise.resolve(null)), [id])
+  // "Add another size": a new product that starts as a copy of this one, without its size, prices or codes.
+  const sizeOf = Number(useSearchParams()[0].get('size_of')) || null
+  const original = useApi(() => (!id && sizeOf ? shop.product(sizeOf) : Promise.resolve(null)), [id, sizeOf])
 
   const [form, setForm] = useState<FormState>(EMPTY)
   const [product, setProduct] = useState<Product | null>(null)
@@ -72,6 +78,15 @@ export default function ProductForm() {
       selling_price: p.selling_price, box_price: p.box_price ?? '', cost: p.cost_price ?? '', cost_per: 'piece', reorder_level: String(p.reorder_level), is_active: p.is_active,
     })
   }, [existing.data])
+
+  useEffect(() => {
+    const p = original.data
+    if (!p) return
+    setForm((f) => ({
+      ...f, name: p.name, brand: p.brand ?? '', category_id: String(p.category_id), unit: p.unit, units_per_box: String(p.units_per_box ?? 1),
+      reorder_level: String(p.reorder_level), is_active: true, size: '', sku: '', barcode: '', selling_price: '', box_price: '', cost: '',
+    }))
+  }, [original.data])
 
   useEffect(() => {
     setForm((f) => ({
@@ -146,7 +161,7 @@ export default function ProductForm() {
 
   return (
     <>
-      <TopBar title={id ? 'Edit product' : 'Add product'} />
+      <TopBar title={id ? 'Edit product' : original.data ? 'Add another size' : 'Add product'} />
       <form onSubmit={(e) => { e.preventDefault(); if (!id && opening > 0) setConfirmStock(true); else void save() }} noValidate className="flex flex-col gap-4 px-5 pb-32">
         {/* Photos: optional, now or later */}
         <div className="flex gap-2.5 overflow-x-auto pb-1">
@@ -175,7 +190,18 @@ export default function ProductForm() {
         <Field label="Product name" value={form.name} onChange={(e) => set('name', e.target.value)} error={err('name')} placeholder="e.g. Irish Spring Original" />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Brand" value={form.brand} onChange={(e) => set('brand', e.target.value)} error={err('brand')} placeholder="Irish Spring" />
-          <Field label="Size" value={form.size} onChange={(e) => set('size', e.target.value)} error={err('size')} placeholder="Pack of 6" />
+          <Field label="Size" value={form.size} onChange={(e) => set('size', e.target.value)} error={err('size')} placeholder={original.data ? 'e.g. Large' : 'e.g. Small, 500 ml'} />
+        </div>
+        {original.data && (
+          <p className="-mt-1 rounded-2xl bg-sun px-4 py-2.5 text-[13.5px]">
+            Another size of <b>{original.data.name}</b>{original.data.size ? ` (now: ${original.data.size})` : ''}. Give it its size and price. When selling, both sizes show on one card.
+          </p>
+        )}
+        <div className="-mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Quick sizes">
+          {SIZES.map((sz) => (
+            <button key={sz} type="button" onClick={() => set('size', sz)} aria-pressed={form.size === sz}
+              className={`h-9 rounded-full px-3.5 text-[13px] font-medium ${form.size === sz ? 'bg-inverse text-white' : 'bg-card shadow-soft'}`}>{sz}</button>
+          ))}
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Select label="Category" value={form.category_id} onChange={(v) => set('category_id', v)} error={err('category_id')}
@@ -189,7 +215,7 @@ export default function ProductForm() {
             <CategorySheet category={null} onClose={() => setNewCategory(false)}
               onSaved={(c) => { setNewCategory(false); void categories.reload(); if (c) set('category_id', String(c.id)) }} />
           )}
-          <Select label="Sold as" value={form.unit} onChange={(v) => set('unit', v as Unit)} options={UNITS.map((u) => ({ value: u, label: u[0]!.toUpperCase() + u.slice(1) }))} />
+          <Select label="Sold as" value={form.unit} onChange={(v) => set('unit', v as Unit)} options={UNITS.map((u) => ({ value: u, label: UNIT_LABEL[u] }))} />
         </div>
 
         {/* Box / price block */}

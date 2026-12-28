@@ -1,5 +1,5 @@
 import { useLayout, type Layout } from '../../lib/layout'
-import { ArrowRight, ScanLine, Search } from 'lucide-react'
+import { ArrowRight, Minus, Plus, ScanLine, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BarcodeScanner, cameraScanSupported } from '../../components/BarcodeScanner'
@@ -71,6 +71,10 @@ export default function Items() {
     () => [...(products.data?.items ?? [])].sort((a, b) => Number(a.stock_on_hand === 0) - Number(b.stock_on_hand === 0)),
     [products.data],
   )
+  // One drink in several sizes (same name and brand, e.g. Sobolo Small and
+  // Large): one card; tapping it lets her choose the size.
+  const entries = useMemo(() => groupSizes(visible), [visible])
+  const [sizesOf, setSizesOf] = useState<Product[] | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   useEffect(() => {
     if (!notice) return
@@ -153,9 +157,13 @@ export default function Items() {
             </EmptyState>
           )}
           <ul className={VIEW_GRID[view]}>
-            {visible.map((p) => (
-              <li key={p.id}>
-                <ProductCard view={view} product={p} qty={lines[p.id]?.qty ?? 0} onToggle={() => pick(p)} />
+            {entries.map((e) => e.length === 1 ? (
+              <li key={e[0]!.id}>
+                <ProductCard view={view} product={e[0]!} qty={lines[e[0]!.id]?.qty ?? 0} onToggle={() => pick(e[0]!)} />
+              </li>
+            ) : (
+              <li key={`sizes-${e[0]!.id}`}>
+                <ProductCard view={view} product={sizesCard(e)} sizes={e} qty={e.reduce((n, x) => n + (lines[x.id]?.qty ?? 0), 0)} onToggle={() => setSizesOf(e)} />
               </li>
             ))}
           </ul>
@@ -189,6 +197,7 @@ export default function Items() {
       <div className="h-24 wide:hidden" aria-hidden />
 
       <CartSheet open={cartOpen} onClose={() => setCartOpen(false)} onDone={saleDone} />
+      <SizeSheet sizes={sizesOf ? sizesOf.map((x) => visible.find((v) => v.id === x.id) ?? x) : null} onClose={() => setSizesOf(null)} />
 
 
       <ScanSheet open={scanOpen} onClose={() => setScanOpen(false)} onFound={(p) => {
@@ -208,7 +217,7 @@ const VIEW_GRID: Record<Layout['product_view'], string> = {
   list: 'grid grid-cols-1 gap-2 sm:grid-cols-2',
 }
 
-function ProductCard({ product, qty, onToggle, view }: { product: Product; qty: number; onToggle: () => void; view: Layout['product_view'] }) {
+function ProductCard({ product, qty, onToggle, view, sizes }: { product: Product; qty: number; onToggle: () => void; view: Layout['product_view']; sizes?: Product[] }) {
   const out = product.stock_on_hand <= 0
   const low = !out && product.stock_status === 'low_stock'
   const selected = qty > 0
@@ -221,7 +230,10 @@ function ProductCard({ product, qty, onToggle, view }: { product: Product; qty: 
   ) : low ? (
     <span className="rounded-full bg-sky-500 px-2 py-0.5 text-[11px] font-semibold text-white">Low</span>
   ) : <CheckCircle checked={false} />
-  const label = `${product.name}, ${money(product.selling_price)}, ${out ? 'out of stock' : `${product.stock_on_hand} in stock`}${selected ? `, ${qty} in sale` : ''}`
+  const label = sizes
+    ? `${product.name}, ${sizes.length} sizes, ${priceText(sizes)}${selected ? `, ${qty} in sale` : ''}. Choose a size.`
+    : `${product.name}, ${money(product.selling_price)}, ${out ? 'out of stock' : `${product.stock_on_hand} in stock`}${selected ? `, ${qty} in sale` : ''}`
+  const price = sizes ? priceText(sizes) : `${money(product.selling_price)}${product.size ? ` · ${product.size}` : ''}`
   const base = `w-full text-left transition active:scale-[0.98] ${tone}`
 
   if (view === 'list' || view === 'large') {
@@ -232,7 +244,7 @@ function ProductCard({ product, qty, onToggle, view }: { product: Product; qty: 
         <div className={`shrink-0 ${big ? 'w-28' : 'w-14'}`}><ProductThumb product={product} size={big ? 'md' : 'sm'} /></div>
         <div className="min-w-0 flex-1">
           <p className={`${big ? 'line-clamp-2 text-[17px]' : 'truncate text-[15px]'} font-medium leading-tight`}>{product.name}</p>
-          <p className="mt-0.5 truncate text-[13px] text-ink-soft">{money(product.selling_price)}{product.size ? ` · ${product.size}` : ''}</p>
+          <p className="mt-0.5 truncate text-[13px] text-ink-soft">{price}</p>
           {big ? <div className="mt-2"><StockPill status={product.stock_status} qty={product.stock_on_hand} /></div>
             : <p className="text-[12px] text-muted">{out ? 'Out of stock' : `${product.stock_on_hand} in stock`}</p>}
         </div>
@@ -248,7 +260,7 @@ function ProductCard({ product, qty, onToggle, view }: { product: Product; qty: 
         <span className="absolute right-1.5 top-1.5 z-10">{badge}</span>
         <div className="[&>div]:h-[72px]"><ProductThumb product={product} /></div>
         <p className="mt-2 line-clamp-2 min-h-[32px] text-[12.5px] font-medium leading-tight">{product.name}</p>
-        <p className="mt-0.5 text-[11.5px] text-ink-soft">{money(product.selling_price)}</p>
+        <p className="mt-0.5 truncate text-[11.5px] text-ink-soft">{sizes ? `${sizes.length} sizes` : money(product.selling_price)}</p>
         <p className="text-[11px] text-muted">{out ? 'Out' : `${product.stock_on_hand} left`}</p>
       </button>
     )
@@ -265,13 +277,78 @@ function ProductCard({ product, qty, onToggle, view }: { product: Product; qty: 
     >
       <div className="flex items-center justify-between">
         {badge}
-        <span className="truncate pl-2 text-[11.5px] text-muted">{product.category?.name.split(' & ')[0]}</span>
+        <span className="truncate pl-2 text-[11.5px] text-muted">{sizes ? `${sizes.length} sizes` : product.category?.name.split(' & ')[0]}</span>
       </div>
       <div className="mt-2"><ProductThumb product={product} /></div>
       <p className="mt-3 line-clamp-2 min-h-[40px] text-[15px] font-medium leading-tight">{product.name}</p>
-      <p className="mt-0.5 text-[13px] text-ink-soft">{money(product.selling_price)}{product.size ? ` · ${product.size}` : ''}</p>
+      <p className="mt-0.5 text-[13px] text-ink-soft">{price}</p>
       <div className="mt-2"><StockPill status={product.stock_status} qty={product.stock_on_hand} /></div>
     </button>
+  )
+}
+
+/** Products that are one item in several sizes: same name and brand. Order kept. */
+function groupSizes(items: Product[]): Product[][] {
+  const groups = new Map<string, Product[]>()
+  for (const p of items) {
+    const key = `${p.name.trim().toLowerCase()}|${(p.brand ?? '').trim().toLowerCase()}`
+    groups.set(key, [...(groups.get(key) ?? []), p])
+  }
+  // Smallest price first: Small, then Large.
+  return [...groups.values()].map((g) => [...g].sort((a, b) => Number(a.selling_price) - Number(b.selling_price)))
+}
+
+/** The card for a group: the first size's photo, the stock of all sizes together. */
+function sizesCard(g: Product[]): Product {
+  const stock = g.reduce((n, p) => n + Math.max(0, p.stock_on_hand), 0)
+  const first = g.find((p) => p.images?.length) ?? g[0]!
+  return { ...first, stock_on_hand: stock, stock_status: stock <= 0 ? 'out_of_stock' : g.every((p) => p.stock_status !== 'in_stock') ? 'low_stock' : 'in_stock' } as Product
+}
+
+function priceText(sizes: Product[]): string {
+  const prices = sizes.map((x) => Number(x.selling_price))
+  const lo = Math.min(...prices), hi = Math.max(...prices)
+  return lo === hi ? `${money(String(lo))} · ${sizes.length} sizes` : `${money(String(lo))} – ${money(String(hi))}`
+}
+
+/** Choose the size (and how many) of a drink sold in several sizes. */
+function SizeSheet({ sizes, onClose }: { sizes: Product[] | null; onClose: () => void }) {
+  const lines = useCartStore((s) => s.lines)
+  const setLine = useCartStore((s) => s.setLine)
+  const first = sizes?.[0]
+  return (
+    <BottomSheet open={!!sizes} onClose={onClose} title={first ? `${first.name}: choose a size` : 'Choose a size'}>
+      {sizes && (
+        <div className="flex flex-col gap-2 pb-2">
+          {sizes.map((p) => {
+            const qty = lines[p.id]?.qty ?? 0
+            const out = p.stock_on_hand <= 0
+            return (
+              <div key={p.id} className={`flex items-center gap-3 rounded-[22px] p-3 ${qty > 0 ? 'bg-sun' : out ? 'bg-danger-soft' : 'bg-card shadow-soft'}`}>
+                <div className="w-14 shrink-0"><ProductThumb product={p} size="sm" /></div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[16px] font-semibold">{p.size || 'No size given'}</p>
+                  <p className="text-[13.5px] text-ink-soft">{money(p.selling_price)} · {out ? <span className="font-medium text-danger">out of stock</span> : `${p.stock_on_hand} left`}</p>
+                </div>
+                {out && qty === 0 ? (
+                  <span className="rounded-full bg-danger px-2.5 py-1 text-[12px] font-semibold text-white">Out</span>
+                ) : qty === 0 ? (
+                  <button type="button" onClick={() => setLine(p, 1)} aria-label={`Add ${p.size || p.name}`}
+                    className="flex h-11 items-center gap-1 rounded-full bg-inverse px-4 text-[14px] font-medium text-white"><Plus className="size-4" /> Add</button>
+                ) : (
+                  <div className="flex items-center gap-1" role="group" aria-label={`${p.size || p.name}: ${qty} in the sale`}>
+                    <button type="button" onClick={() => setLine(p, qty - 1)} aria-label="One less" className="grid size-11 place-items-center rounded-full bg-card shadow-soft"><Minus className="size-4" /></button>
+                    <span className="w-8 text-center text-[17px] font-semibold" aria-live="polite">{qty}</span>
+                    <button type="button" onClick={() => setLine(p, qty + 1)} disabled={qty >= p.stock_on_hand} aria-label="One more" className="grid size-11 place-items-center rounded-full bg-inverse text-white disabled:opacity-40"><Plus className="size-4" /></button>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          <button type="button" onClick={onClose} className="mt-2 h-14 rounded-full bg-inverse text-[16px] font-medium text-white">Done</button>
+        </div>
+      )}
+    </BottomSheet>
   )
 }
 

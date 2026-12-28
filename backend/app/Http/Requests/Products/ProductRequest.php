@@ -41,7 +41,7 @@ class ProductRequest extends FormRequest
             'category_id' => [$req, 'integer', CurrentShop::exists('categories')],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'size' => ['sometimes', 'nullable', 'string', 'max:50'],
-            'unit' => ['sometimes', Rule::in(['piece', 'pack', 'bottle', 'carton'])],
+            'unit' => ['sometimes', Rule::in(Product::UNITS)],
             'sku' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^[A-Z0-9\-]+$/', CurrentShop::unique('products', 'sku')->ignore($product?->id)],
             'barcode' => ['sometimes', 'nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/', CurrentShop::unique('products', 'barcode')->ignore($product?->id)],
             'selling_price' => [$req, ...$money],

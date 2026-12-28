@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Pencil, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ask } from '../../components/AskDialog'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -92,6 +92,11 @@ export default function ProductDetail() {
 
             {canManage && (
               <div className="mt-6 flex flex-col gap-2">
+                {!p.is_archived && (
+                  <Link to={`/products/new?size_of=${id}`} className="flex h-14 items-center justify-center gap-2 rounded-full bg-sun font-medium">
+                    <Plus className="size-5" /> Add another size{p.size ? ` (now ${p.size})` : ''}
+                  </Link>
+                )}
                 {p.is_archived ? (
                   <button type="button" onClick={() => void act(() => shop.restoreProduct(id))} className="flex h-14 items-center justify-center gap-2 rounded-full bg-card font-medium shadow-soft">
                     <ArchiveRestore className="size-5" /> Restore product

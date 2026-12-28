@@ -54,7 +54,7 @@ export default function StockCount() {
               return (
                 <li key={p.id} className={`flex items-center gap-3 rounded-[20px] p-3 pl-4 shadow-soft ${diff !== 0 ? 'bg-sun' : 'bg-card'}`}>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{p.name}</span>
+                    <span className="block truncate font-medium">{p.name}{'size' in p && p.size ? <span className="font-normal text-ink-soft"> · {String(p.size)}</span> : null}</span>
                     <span className="text-[12.5px] text-muted">
                       System {p.stock_on_hand}{diff !== 0 && <span className={`ml-1 font-semibold ${diff < 0 ? 'text-danger' : 'text-leaf-ink'}`}>({diff > 0 ? '+' : ''}{diff})</span>}
                     </span>

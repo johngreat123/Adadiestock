@@ -41,6 +41,21 @@ function giveStock(Product $product, int $qty): void
 
 // --- Create ---
 
+it('sells one drink in two sizes, each with its own price, and by the sachet or cup', function () {
+    actingAsRole(Role::Seller);
+    $small = $this->postJson('/api/v1/products', productPayload(['name' => 'Sobolo', 'brand' => null, 'size' => 'Small', 'unit' => 'bottle', 'selling_price' => '5.00']))->assertCreated();
+    // Same name, another size: no "already exists" question.
+    $large = $this->postJson('/api/v1/products', productPayload(['name' => 'Sobolo', 'brand' => null, 'size' => 'Large', 'unit' => 'bottle', 'selling_price' => '10.00']))->assertCreated();
+    expect($small->json('data.id'))->not->toBe($large->json('data.id'))
+        ->and($large->json('data.selling_price'))->toBe('10.00');
+    expectApiError($this->postJson('/api/v1/products', productPayload(['name' => 'Sobolo', 'brand' => null, 'size' => 'large', 'selling_price' => '9.00'])), 422, 'POSSIBLE_DUPLICATE');
+
+    foreach (['sachet', 'cup', 'gallon'] as $unit) {
+        $this->postJson('/api/v1/products', productPayload(['name' => "Water {$unit}", 'unit' => $unit]))->assertCreated()->assertJsonPath('data.unit', $unit);
+    }
+    $this->postJson('/api/v1/products', productPayload(['name' => 'Odd', 'unit' => 'barrel']))->assertStatus(422);
+});
+
 it('creates a product with an auto SKU and zero stock', function () {
     actingAsRole(Role::Seller);
 

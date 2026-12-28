@@ -153,7 +153,7 @@ export default function ReceiveNew() {
           {lines.map((l) => (
             <li key={l.product.id} className="flex justify-between gap-3 py-2 text-[15px]">
               <span className="min-w-0">
-                <span className="block truncate">{l.product.name}</span>
+                <span className="block truncate">{l.product.name}{l.product.size ? ` · ${l.product.size}` : ''}</span>
                 <span className="block text-[12px] text-muted tabular-nums">
                   {l.count.boxes > 0 ? `${l.count.boxes} × ${l.count.perBox}` : ''}{l.count.boxes > 0 && l.count.loose > 0 ? ' + ' : ''}{l.count.loose > 0 ? `${l.count.loose} loose` : ''} = {l.quantity} pcs
                 </span>

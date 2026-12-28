@@ -32,6 +32,9 @@ class Product extends Model
     /** @use HasFactory<ProductFactory> */
     use HasFactory;
 
+    /** How a product is sold, one at a time. */
+    public const UNITS = ['piece', 'pack', 'bottle', 'carton', 'sachet', 'cup', 'litre', 'gallon', 'kg', 'dozen'];
+
     protected $fillable = [
         'category_id', 'name', 'brand', 'description', 'size', 'unit', 'units_per_box',
         'sku', 'barcode', 'selling_price', 'box_price', 'cost_price', 'reorder_level', 'is_active',

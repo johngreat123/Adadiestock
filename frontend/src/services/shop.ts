@@ -23,7 +23,7 @@ export interface ProductImage {
 }
 
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock'
-export type Unit = 'piece' | 'pack' | 'bottle' | 'carton'
+export type Unit = 'piece' | 'pack' | 'bottle' | 'carton' | 'sachet' | 'cup' | 'litre' | 'gallon' | 'kg' | 'dozen'
 
 export interface Product {
   id: number

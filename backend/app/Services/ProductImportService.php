@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\BusinessRuleException;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\User;
@@ -43,12 +44,12 @@ class ProductImportService
         $handle = fopen($path, 'rb');
         $header = $handle ? fgetcsv($handle, escape: '') : false;
         if ($header === false || $header === null) {
-            throw new \App\Exceptions\BusinessRuleException('The file is empty.', 'IMPORT_INVALID', 422, ['file' => ['The file is empty.']]);
+            throw new BusinessRuleException('The file is empty.', 'IMPORT_INVALID', 422, ['file' => ['The file is empty.']]);
         }
         $header = array_map(fn ($h) => Str::snake(trim(preg_replace('/^\xEF\xBB\xBF/', '', (string) $h))), $header);
         $missing = array_diff(['name', 'category', 'selling_price'], $header);
         if ($missing !== []) {
-            throw new \App\Exceptions\BusinessRuleException(
+            throw new BusinessRuleException(
                 'Missing columns: '.implode(', ', $missing).'. Download the template to see the expected columns.',
                 'IMPORT_INVALID', 422, ['file' => ['Missing columns: '.implode(', ', $missing)]],
             );
@@ -91,7 +92,7 @@ class ProductImportService
                 'name' => ['required', 'string', 'min:2', 'max:150'],
                 'brand' => ['nullable', 'string', 'max:100'],
                 'size' => ['nullable', 'string', 'max:50'],
-                'unit' => ['in:piece,pack,bottle,carton'],
+                'unit' => ['in:'.implode(',', Product::UNITS)],
                 'barcode' => ['nullable', 'regex:/^[A-Za-z0-9]+$/', 'max:64'],
                 'units_per_box' => ['integer', 'min:1', 'max:10000'],
                 'selling_price' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
@@ -153,7 +154,7 @@ class ProductImportService
         $key = "product-import:{$actor->id}:{$token}";
         $rows = Cache::pull($key);
         if (! is_array($rows)) {
-            throw new \App\Exceptions\BusinessRuleException('This preview has expired. Upload the file again.', 'IMPORT_EXPIRED', 410);
+            throw new BusinessRuleException('This preview has expired. Upload the file again.', 'IMPORT_EXPIRED', 410);
         }
 
         $imported = DB::transaction(function () use ($actor, $rows) {

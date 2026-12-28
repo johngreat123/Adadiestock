@@ -103,7 +103,7 @@ export function CartBody({ onClose, onDone, panel = false }: { onClose?: () => v
                 <div className="flex items-center gap-3">
                   <ProductThumb product={product} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{product.name}</p>
+                    <p className="truncate font-medium">{product.name}{product.size ? <span className="text-ink-soft"> · {product.size}</span> : null}</p>
                     <p className="text-[13px] text-muted">
                       {money(product.selling_price)}/pc{product.units_per_box > 1 && product.box_price ? ` · ${money(product.box_price)}/box` : ''} · {product.units_per_box > 1 ? boxLabel(product.stock_on_hand, product.units_per_box) : `${product.stock_on_hand} pcs`} in stock
                     </p>
