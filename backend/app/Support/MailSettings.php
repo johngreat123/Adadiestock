@@ -21,6 +21,12 @@ use Throwable;
  * emails go out. Saved in the app by the developer (Support → Email), with
  * the .env values (config shopstock.mail) as the fallback. Passwords are
  * stored encrypted with APP_KEY and never sent back to any phone.
+ *
+ * Optional "email service" (relay: Brevo, Mailgun, SendGrid, Zoho…): when its
+ * server, login and key are set, every email goes out through it, still from
+ * the same mailbox addresses. Big services are trusted by Gmail and Outlook;
+ * a shared web host's mail server often is not, so mail lands in spam. If the
+ * service refuses, the mailbox's own server sends it instead.
  */
 class MailSettings
 {
@@ -64,7 +70,20 @@ class MailSettings
             'info_address' => (string) $pick('info_address', ''),
             'info_password' => self::secret($saved['info_password'] ?? null, 'info_password') ?? (string) ($env['info_password'] ?? ''),
             'events' => array_merge(array_fill_keys(array_keys(self::EVENTS), true), (array) ($saved['events'] ?? [])),
+            'relay_host' => (string) ($saved['relay_host'] ?? ''),
+            'relay_port' => (int) ($saved['relay_port'] ?? 587),
+            'relay_encryption' => in_array($saved['relay_encryption'] ?? null, ['ssl', 'tls'], true) ? $saved['relay_encryption'] : 'tls',
+            'relay_username' => (string) ($saved['relay_username'] ?? ''),
+            'relay_password' => self::secret($saved['relay_password'] ?? null, 'relay_password') ?? '',
         ];
+    }
+
+    /** The email service is set up: server, login and key. */
+    public static function relayReady(): bool
+    {
+        $c = self::current();
+
+        return $c['relay_host'] !== '' && $c['relay_username'] !== '' && $c['relay_password'] !== '';
     }
 
     /**
@@ -77,7 +96,9 @@ class MailSettings
         $c = self::current();
         $c['account_password_set'] = $c['account_password'] !== '';
         $c['info_password_set'] = $c['info_password'] !== '';
-        unset($c['account_password'], $c['info_password']);
+        $c['relay_password_set'] = $c['relay_password'] !== '';
+        $c['relay_ready'] = self::relayReady();
+        unset($c['account_password'], $c['info_password'], $c['relay_password']);
         $c['ready'] = self::ready('account') || self::ready('info');
         $c['sources'] = self::sources();
         $c['event_labels'] = self::EVENTS;
@@ -93,17 +114,21 @@ class MailSettings
     public static function save(array $data, ?int $userId): void
     {
         $saved = self::saved();
-        foreach (['host', 'port', 'encryption', 'from_name', 'account_address', 'info_address'] as $key) {
+        foreach (['host', 'port', 'encryption', 'from_name', 'account_address', 'info_address', 'relay_host', 'relay_port', 'relay_encryption', 'relay_username'] as $key) {
             if (array_key_exists($key, $data)) {
                 // Pasted values often carry spaces or a line break at the end.
                 $saved[$key] = is_string($data[$key]) ? trim($data[$key]) : $data[$key];
             }
         }
-        foreach (['account_password', 'info_password'] as $key) {
+        foreach (['account_password', 'info_password', 'relay_password'] as $key) {
             $value = is_string($data[$key] ?? null) ? trim($data[$key], " \t\n\r\0\x0B") : null;
             if (filled($value)) {
                 $saved[$key] = Crypt::encryptString($value);
             }
+        }
+        // Turning the email service off forgets its key too.
+        if (! empty($data['relay_off'])) {
+            unset($saved['relay_host'], $saved['relay_port'], $saved['relay_encryption'], $saved['relay_username'], $saved['relay_password']);
         }
         if (isset($data['events']) && is_array($data['events'])) {
             $saved['events'] = array_intersect_key(array_map('boolval', $data['events']), self::EVENTS);
@@ -184,6 +209,21 @@ class MailSettings
     public static function check(string $sender): array
     {
         $c = self::current();
+        if ($sender === 'relay') {
+            $out = fn (bool $ok, string $message, ?string $server = null) => ['ok' => $ok, 'sender' => 'relay', 'address' => $c['relay_username'], 'message' => $message, 'server' => $server];
+            if (! self::relayReady()) {
+                return $out(false, 'Not set up: fill in the email service server, its login and its key.');
+            }
+            $raw = self::login(self::relayServer($c), $c['relay_username'], $c['relay_password']);
+            if ($raw === null) {
+                return $out(true, "Signed in to {$c['relay_host']}. Every email now goes out through this service.");
+            }
+            preg_match('/"(5\d\d [^"]+)"/', $raw, $m);
+
+            return $out(false, self::isWrongPassword($raw)
+                ? "The email service says the login or key is wrong. Copy the SMTP login and SMTP key again from the service's SMTP page."
+                : self::explain($raw, $c['relay_username'], $c['relay_host'], $c['relay_port']), $m[1] ?? mb_substr($raw, 0, 200));
+        }
         $address = $c[$sender.'_address'];
         $out = fn (bool $ok, string $message, ?string $server = null) => ['ok' => $ok, 'sender' => $sender, 'address' => $address, 'message' => $message, 'server' => $server];
         if ($c['host'] === '' || $address === '' || $c[$sender.'_password'] === '') {
@@ -228,12 +268,52 @@ class MailSettings
                 $out[$sender.'_password'] = "Not saved: the mail server says this password is wrong for {$address}. The password that was saved before is kept. Type the password set in cPanel → Email Accounts → Manage.";
             }
         }
+        $key = is_string($data['relay_password'] ?? null) ? trim($data['relay_password']) : '';
+        foreach (['relay_host', 'relay_port', 'relay_encryption', 'relay_username'] as $k) {
+            if (filled($data[$k] ?? null)) {
+                $c[$k] = is_string($data[$k]) ? trim($data[$k]) : $data[$k];
+            }
+        }
+        if ($key !== '' && $c['relay_host'] !== '' && $c['relay_username'] !== '') {
+            $raw = self::login(self::relayServer($c), (string) $c['relay_username'], $key);
+            if ($raw !== null && self::isWrongPassword($raw)) {
+                $out['relay_password'] = 'Not saved: the email service says this login or key is wrong. Copy the SMTP login and SMTP key again from its SMTP page.';
+            }
+        }
 
         return $out;
     }
 
     /** Replaces the real mail-server sign-in in tests: fn (array $settings, string $address, string $password): ?string error. */
     public static ?\Closure $probe = null;
+
+    /**
+     * Mailer config for the email service: its own login and key, the site's
+     * name in the greeting.
+     *
+     * @return array<string, mixed>
+     */
+    public static function relayConfig(array $c): array
+    {
+        return [
+            'name' => 'shopstock-relay',
+            'transport' => 'smtp',
+            'scheme' => $c['relay_encryption'] === 'ssl' ? 'smtps' : 'smtp',
+            'host' => $c['relay_host'],
+            'port' => (int) $c['relay_port'],
+            'username' => $c['relay_username'],
+            'password' => $c['relay_password'],
+            'timeout' => 20,
+            'local_domain' => parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'localhost',
+            'auto_tls' => true,
+        ];
+    }
+
+    /** The email service's server, in the shape login() takes. */
+    private static function relayServer(array $c): array
+    {
+        return ['host' => $c['relay_host'], 'port' => (int) $c['relay_port'], 'encryption' => $c['relay_encryption']];
+    }
 
     /** Sign in and out; null when it worked, else the server's error. */
     private static function login(array $c, string $address, string $password): ?string
@@ -298,9 +378,14 @@ class MailSettings
      *
      * @return array{config: array<string, mixed>, address: string, name: string}
      */
-    public static function mailer(string $sender): array
+    public static function mailer(string $sender, bool $direct = false): array
     {
         $c = self::current();
+        $address = $c[$sender.'_address'] ?: ($c[($sender === 'account' ? 'info' : 'account').'_address'] ?: '');
+        // Through the email service: trusted by inboxes, from the same address.
+        if (! $direct && $address !== '' && self::relayReady() && ! app()->environment('testing')) {
+            return ['config' => self::relayConfig($c), 'address' => $address, 'name' => $c['from_name'], 'relay' => true];
+        }
         if (! self::ready($sender)) {
             $other = $sender === 'account' ? 'info' : 'account';
             $sender = self::ready($other) ? $other : $sender;
@@ -330,7 +415,7 @@ class MailSettings
         ];
     }
 
-    public const COLUMNS = ['host', 'port', 'encryption', 'from_name', 'account_address', 'account_password', 'info_address', 'info_password'];
+    public const COLUMNS = ['host', 'port', 'encryption', 'from_name', 'account_address', 'account_password', 'info_address', 'info_password', 'relay_host', 'relay_port', 'relay_encryption', 'relay_username', 'relay_password'];
 
     /**
      * What is saved (table mail_settings, row 1; empty columns left out).
@@ -347,7 +432,7 @@ class MailSettings
         $out = [];
         foreach (self::COLUMNS as $c) {
             if ($r && $r->{$c} !== null && $r->{$c} !== '') {
-                $out[$c] = $c === 'port' ? (int) $r->{$c} : $r->{$c};
+                $out[$c] = in_array($c, ['port', 'relay_port'], true) ? (int) $r->{$c} : $r->{$c};
             }
         }
         if ($r && $r->events) {

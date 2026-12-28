@@ -86,12 +86,19 @@ class DeveloperController extends Controller
             'info_password' => ['nullable', 'string', 'max:190'],
             'events' => ['nullable', 'array'],
             'events.*' => ['boolean'],
+            'relay_host' => ['nullable', 'string', 'max:190', 'regex:/^[A-Za-z0-9.\-]+$/'],
+            'relay_port' => ['nullable', 'integer', 'between:1,65535'],
+            'relay_encryption' => ['nullable', 'in:ssl,tls'],
+            'relay_username' => ['nullable', 'string', 'max:190'],
+            'relay_password' => ['nullable', 'string', 'max:300'],
+            'relay_off' => ['sometimes', 'boolean'],
         ]);
         if ($refused = MailSettings::refused($data)) {
             throw ValidationException::withMessages($refused);
         }
         MailSettings::save($data, $request->user()->id);
-        $logger->log('system.mail_changed', null, new: array_diff_key($data, ['account_password' => 1, 'info_password' => 1]) + [
+        $logger->log('system.mail_changed', null, new: array_diff_key($data, ['account_password' => 1, 'info_password' => 1, 'relay_password' => 1]) + [
+            'relay_key_changed' => filled($data['relay_password'] ?? null),
             'account_password_changed' => filled($data['account_password'] ?? null),
             'info_password_changed' => filled($data['info_password'] ?? null),
         ], actor: $request->user());
@@ -113,7 +120,7 @@ class DeveloperController extends Controller
     public function checkMail(Request $request, ActivityLogger $logger): JsonResponse
     {
         $this->authorizeAdmin($request);
-        $sender = $request->validate(['sender' => ['required', 'in:account,info']])['sender'];
+        $sender = $request->validate(['sender' => ['required', 'in:account,info,relay']])['sender'];
         $result = MailSettings::check($sender);
         $logger->log('system.mail_checked', null, new: ['sender' => $sender, 'ok' => $result['ok']], actor: $request->user());
 

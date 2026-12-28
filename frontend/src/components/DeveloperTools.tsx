@@ -7,7 +7,7 @@ import { Field } from './Field'
 import { useApi } from '../hooks/useApi'
 import { money, shortDate, time } from '../lib/format'
 import { ApiError } from '../services/api'
-import { system, type DangerAction, type MailCheck, type MailSettings, type MailSettingsInput, type ReleaseInfo, type DeviceSummary } from '../services/shop'
+import { system, type DangerAction, type MailCheck, type MailSettings, type MailSettingsInput, type RelayInput, type ReleaseInfo, type DeviceSummary } from '../services/shop'
 import { CURRENT, versionLabel } from '../lib/version'
 import { useAuthStore } from '../store/useAuthStore'
 
@@ -146,7 +146,9 @@ export function EmailSettingsCard() {
   return (
     <Card title="Email" icon={<Mail className="size-5" />} note="Sign-up, sign-in alerts, password codes, reports and news">
       <p className={`mb-3 rounded-2xl px-3 py-2 text-[13px] ${data.ready ? 'bg-leaf text-leaf-ink' : 'bg-sun'}`}>
-        {data.ready ? 'Ready: emails go out from your mailboxes.' : 'Not set up: no email is sent yet. Fill in the server and a mailbox password.'}
+        {!data.ready ? 'Not set up: no email is sent yet. Fill in the server and a mailbox password.'
+          : data.relay_ready ? `Ready: emails go out from your mailboxes through ${data.relay_host} (best for the inbox).`
+          : 'Ready: emails go out from your mailboxes. Emails landing in spam? Set up an email service below.'}
       </p>
       <div className="flex flex-col gap-3">
         <Field label="Mail server (SMTP)" value={form.host} onChange={(e) => set('host', e.target.value.trim())} placeholder="mail.yourdomain.com" autoCapitalize="none" />
@@ -170,6 +172,8 @@ export function EmailSettingsCard() {
           onAddress={(v) => set('info_address', v)} password={form.info_password} onPassword={(v) => set('info_password', v)}
           fromServer={data.sources?.info_password === 'env'} result={checks.info} checking={busy === 'check-info'} onCheck={() => void check('info')} disabled={busy !== null} />
         <p className="-mt-1 px-1 text-[12px] text-muted">Save first, then “Check sign-in”: it signs in to the mail server without sending an email.</p>
+
+        <RelayBox data={data} onSaved={reload} />
 
         <div>
           <p className="mb-1 text-[13px] font-semibold">Automatic emails</p>
@@ -247,6 +251,99 @@ export function EmailSettingsCard() {
         {data.last_sent && <p className="text-[12.5px] text-muted">Last email sent {shortDate(data.last_sent.at)} {time(data.last_sent.at)}: “{data.last_sent.subject}”{data.last_sent.via === 'log' ? ' (not really sent: email is not set up)' : ''}</p>}
       </div>
     </Card>
+  )
+}
+
+/**
+ * The email service: Gmail and Outlook trust big senders (Brevo, Mailgun,
+ * SendGrid, Zoho) far more than a shared web host's mail server, so mail
+ * sent through one lands in the inbox, not in spam. The emails still come
+ * from the same addresses; if the service refuses, the mailbox sends it.
+ */
+function RelayBox({ data, onSaved }: { data: MailSettings; onSaved: () => Promise<unknown> | void }) {
+  const [f, setF] = useState<RelayInput>({ relay_host: data.relay_host, relay_port: data.relay_port || 587, relay_encryption: data.relay_encryption || 'tls', relay_username: data.relay_username, relay_password: '' })
+  const [open, setOpen] = useState(data.relay_ready)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [result, setResult] = useState<{ ok: boolean; text: string; server?: string | null } | null>(null)
+  const [show, setShow] = useState(false)
+  const [locked, setLocked] = useState(true)
+
+  async function run(key: string, fn: () => Promise<{ ok: boolean; text: string; server?: string | null }>) {
+    setBusy(key); setResult(null)
+    try { setResult(await fn()); await onSaved() } catch (e) { setResult({ ok: false, text: msg(e) }) } finally { setBusy(null) }
+  }
+  const save = () => run('save', async () => {
+    await system.updateMail(f.relay_password ? f : { ...f, relay_password: undefined })
+    const r = await system.checkMail('relay')
+    setF((x) => ({ ...x, relay_password: '' }))
+    return { ok: r.check.ok, text: r.check.ok ? `Saved. ${r.check.message}` : `Saved, but: ${r.check.message}`, server: r.check.server }
+  })
+  const off = async () => {
+    if (!await ask.confirm({ title: 'Stop using the email service?', body: 'Emails go out from your mailboxes\' own server again. Its login and key are forgotten.', confirmLabel: 'Yes, stop', tone: 'danger' })) return
+    void run('off', async () => { await system.updateMail({ relay_off: true }); setF({ relay_host: '', relay_port: 587, relay_encryption: 'tls', relay_username: '', relay_password: '' }); setOpen(false); return { ok: true, text: 'Email service turned off.' } })
+  }
+  const preset = (host: string, port = 587) => setF((x) => ({ ...x, relay_host: host, relay_port: port, relay_encryption: port === 465 ? 'ssl' : 'tls' }))
+  const box = 'h-11 w-full rounded-full bg-card px-4 outline-none focus:ring-2 focus:ring-ink'
+
+  return (
+    <div className="rounded-2xl bg-cream p-3">
+      <div className="flex items-start justify-between gap-2">
+        <span>
+          <span className="block text-[14px] font-semibold">Email service (keeps email out of spam)</span>
+          <span className="block text-[12.5px] text-muted">{data.relay_ready ? `On: every email goes through ${data.relay_host}.` : 'Off: emails go from your web host’s mail server.'}</span>
+        </span>
+        {!open && <button type="button" onClick={() => setOpen(true)} className="h-9 shrink-0 rounded-full bg-sun px-3 text-[13px] font-medium">Set up</button>}
+      </div>
+      {open && (
+        <div className="mt-2 flex flex-col gap-2">
+          <p className="text-[12.5px] text-ink-soft">
+            Make a free account with an email service (Brevo: 300 emails a day free), add your domain there and the DNS records it shows (cPanel → Zone Editor), then copy its <b>SMTP server, login and key</b> here.
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {([['Brevo', 'smtp-relay.brevo.com'], ['Mailgun', 'smtp.mailgun.org'], ['SendGrid', 'smtp.sendgrid.net'], ['Zoho', 'smtp.zoho.com']] as const).map(([name, host]) => (
+              <button key={host} type="button" onClick={() => preset(host)}
+                className={`h-8 rounded-full px-3 text-[12.5px] font-medium ${f.relay_host === host ? 'bg-inverse text-white' : 'bg-card'}`}>{name}</button>
+            ))}
+          </div>
+          <input value={f.relay_host} onChange={(e) => setF({ ...f, relay_host: e.target.value.trim() })} placeholder="SMTP server, e.g. smtp-relay.brevo.com" aria-label="Email service SMTP server"
+            autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" className={box} />
+          <div className="grid grid-cols-2 gap-2">
+            <input value={String(f.relay_port)} inputMode="numeric" onChange={(e) => setF({ ...f, relay_port: Number(e.target.value.replace(/\D/g, '')) || 0 })} aria-label="Email service port" className={box} />
+            <div className="flex h-11 gap-1 rounded-full bg-card p-1">
+              {(['tls', 'ssl'] as const).map((v) => (
+                <button key={v} type="button" onClick={() => setF({ ...f, relay_encryption: v, relay_port: v === 'ssl' ? 465 : 587 })}
+                  className={`flex-1 rounded-full text-[13px] font-medium ${f.relay_encryption === v ? 'bg-inverse text-white' : ''}`}>{v.toUpperCase()}</button>
+              ))}
+            </div>
+          </div>
+          <input value={f.relay_username} onChange={(e) => setF({ ...f, relay_username: e.target.value.trim() })} placeholder="SMTP login (from the service)" aria-label="Email service SMTP login"
+            autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" name="relay-login" data-1p-ignore data-lpignore="true" className={box} />
+          <div className="relative">
+            <input value={f.relay_password} onChange={(e) => setF({ ...f, relay_password: e.target.value })} type={show ? 'text' : 'password'} aria-label="Email service SMTP key"
+              readOnly={locked} onFocus={() => setLocked(false)} autoComplete="new-password" name="relay-secret" data-1p-ignore data-lpignore="true" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+              placeholder={data.relay_password_set ? '•••••••• key saved — type to change' : 'SMTP key (or password)'} className={`${box} pr-11 font-mono text-[14px]`} />
+            <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide key' : 'Show key'} className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted">
+              {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => void save()} disabled={busy !== null || !f.relay_host || !f.relay_username || (!f.relay_password && !data.relay_password_set)}
+              className="flex h-10 items-center justify-center gap-1.5 rounded-full bg-inverse text-[13px] font-medium text-white disabled:opacity-60">
+              {busy === 'save' ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />} Save and check
+            </button>
+            {data.relay_ready || data.relay_host
+              ? <button type="button" onClick={() => void off()} disabled={busy !== null} className="h-10 rounded-full border border-line text-[13px] font-medium disabled:opacity-60">Turn off</button>
+              : <button type="button" onClick={() => setOpen(false)} className="h-10 rounded-full border border-line text-[13px] font-medium">Not now</button>}
+          </div>
+          <p className="text-[12px] text-muted">The service must allow your sending addresses ({[data.account_address, data.info_address].filter(Boolean).join(', ') || 'your mailboxes'}): verify the domain in it. If the service refuses an email, the mailbox sends it instead.</p>
+        </div>
+      )}
+      {result && (
+        <p role="status" className={`mt-2 rounded-xl px-3 py-2 text-[12.5px] ${result.ok ? 'bg-leaf text-leaf-ink' : 'bg-danger-soft text-danger'}`}>
+          {result.text}{!result.ok && result.server && <span className="mt-1 block font-mono text-[11px] opacity-80">Server said: {result.server}</span>}
+        </p>
+      )}
+    </div>
   )
 }
 

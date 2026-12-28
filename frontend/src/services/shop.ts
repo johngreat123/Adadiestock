@@ -365,10 +365,10 @@ export const system = {
   /** Remove a shop and everything in it; its name must be typed to confirm. */
   removeShop: (id: number, confirm: string) => api.delete<{ removed: Record<string, number> }>(`/system/shops/${id}`, { confirm }),
   mail: () => api.get<MailSettings>('/system/mail'),
-  updateMail: (body: Partial<MailSettingsInput>) => api.put<MailSettings>('/system/mail', body),
+  updateMail: (body: Partial<MailSettingsInput & RelayInput & { relay_off: boolean }>) => api.put<MailSettings>('/system/mail', body),
   testMail: (to: string, sender: 'account' | 'info') => api.post<MailSettings>('/system/mail/test', { to, sender }),
   /** Sign in to the mail server with one mailbox; sends nothing. */
-  checkMail: (sender: 'account' | 'info') => api.post<MailSettings & { check: MailCheck }>('/system/mail/check', { sender }),
+  checkMail: (sender: 'account' | 'info' | 'relay') => api.post<MailSettings & { check: MailCheck }>('/system/mail/check', { sender }),
   /** Forget the email settings saved in the app (the server's own settings apply). */
   resetMail: () => api.delete<MailSettings>('/system/mail'),
   /** Clear one entry of the email log, or all of it (no id). */
@@ -414,7 +414,12 @@ export interface MailSettingsInput {
   events: Record<string, boolean>
 }
 
-export interface MailSettings extends Omit<MailSettingsInput, 'account_password' | 'info_password'> {
+/** The email service (relay) that sends every email when it is set up. */
+export interface RelayInput { relay_host: string; relay_port: number; relay_encryption: 'ssl' | 'tls'; relay_username: string; relay_password: string }
+
+export interface MailSettings extends Omit<MailSettingsInput, 'account_password' | 'info_password'>, Omit<RelayInput, 'relay_password'> {
+  relay_password_set: boolean
+  relay_ready: boolean
   account_password_set: boolean
   info_password_set: boolean
   ready: boolean
@@ -427,7 +432,7 @@ export interface MailSettings extends Omit<MailSettingsInput, 'account_password'
   log?: { id: number; sender: string; from: string | null; to: string[]; subject: string; status: 'sent' | 'failed' | 'logged'; error: string | null; at: string | null }[]
 }
 
-export interface MailCheck { ok: boolean; sender: 'account' | 'info'; address: string; message: string; server: string | null }
+export interface MailCheck { ok: boolean; sender: 'account' | 'info' | 'relay'; address: string; message: string; server: string | null }
 
 export type EmailFile = 'sales_pdf' | 'sales_csv' | 'stock_pdf' | 'stock_csv'
 export type EmailPrefs = { login_alert: boolean; news: boolean; stock: boolean }

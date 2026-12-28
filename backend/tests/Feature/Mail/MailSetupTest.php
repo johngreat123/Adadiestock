@@ -61,6 +61,38 @@ it('does not save a mailbox password the mail server rejects, and keeps the work
     }
 });
 
+it('sends through an email service when one is set up, and never shows its key', function () {
+    actingAsRole(Role::Developer);
+    $tries = [];
+    MailSettings::$probe = function (array $c, string $login, string $key) use (&$tries) {
+        $tries[] = [$c['host'], $c['port'], $login];
+
+        return $key === 'xsmtpsib-right' ? null : 'Expected response code "235" but got code "535", with message "535 5.7.8 Authentication failed".';
+    };
+    try {
+        $this->putJson('/api/v1/system/mail', ['relay_host' => 'smtp-relay.brevo.com', 'relay_port' => 587, 'relay_encryption' => 'tls', 'relay_username' => '9a1b2c@smtp-brevo.com', 'relay_password' => 'wrong'])
+            ->assertStatus(422)->assertJsonValidationErrors('relay_password');
+        expect(MailSettings::relayReady())->toBeFalse();
+
+        $this->putJson('/api/v1/system/mail', ['relay_host' => 'smtp-relay.brevo.com', 'relay_port' => 587, 'relay_encryption' => 'tls', 'relay_username' => '9a1b2c@smtp-brevo.com', 'relay_password' => 'xsmtpsib-right'])
+            ->assertOk()->assertJsonPath('data.relay_ready', true)->assertJsonPath('data.relay_password_set', true)->assertJsonMissingPath('data.relay_password');
+        expect(json_encode(DB::table('mail_settings')->first()))->not->toContain('xsmtpsib-right')
+            ->and($tries[1])->toBe(['smtp-relay.brevo.com', 587, '9a1b2c@smtp-brevo.com']);
+        $this->postJson('/api/v1/system/mail/check', ['sender' => 'relay'])->assertOk()->assertJsonPath('data.check.ok', true);
+
+        // The service signs in with its own login; the email still comes from the mailbox.
+        $config = MailSettings::relayConfig(MailSettings::current());
+        expect($config['host'])->toBe('smtp-relay.brevo.com')->and($config['username'])->toBe('9a1b2c@smtp-brevo.com')
+            ->and($config['password'])->toBe('xsmtpsib-right')->and($config['scheme'])->toBe('smtp');
+
+        // Turned off: forgotten, and the mailboxes send again.
+        $this->putJson('/api/v1/system/mail', ['relay_off' => true])->assertOk()->assertJsonPath('data.relay_ready', false)->assertJsonPath('data.relay_host', '');
+        expect(MailSettings::current()['relay_password'])->toBe('');
+    } finally {
+        MailSettings::$probe = null;
+    }
+});
+
 it('keeps a log of every email, with the mailbox it came from', function () {
     Mail::fake();
     $mail = app(MailCenter::class);

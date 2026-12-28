@@ -289,10 +289,14 @@ class MailCenter
             return null;
         }
         $error = $this->deliver($sender, $to, $mail);
+        // The email service refused (limit reached, key changed): the mailbox's own server sends it.
+        if ($error !== null && MailSettings::relayReady() && MailSettings::ready($sender)) {
+            $error = $this->deliver($sender, $to, $mail, direct: true);
+        }
         // One mailbox refused (wrong password, blocked): try the other one before giving up.
         $other = $sender === 'account' ? 'info' : 'account';
         if ($error !== null && MailSettings::ready($other) && MailSettings::mailer($other)['address'] !== MailSettings::mailer($sender)['address']) {
-            if ($this->deliver($other, $to, $mail) === null) {
+            if ($this->deliver($other, $to, $mail, direct: true) === null) {
                 return null;
             }
         }
@@ -301,9 +305,9 @@ class MailCenter
     }
 
     /** @param list<string> $to */
-    private function deliver(string $sender, array $to, ShopMail $mail): ?string
+    private function deliver(string $sender, array $to, ShopMail $mail, bool $direct = false): ?string
     {
-        $setup = MailSettings::mailer($sender);
+        $setup = MailSettings::mailer($sender, $direct);
         $mail->from = []; // from() adds; a retry must not carry two senders
         $mail->from($setup['address'], $setup['name']);
         // Mail sent to many people says how to stop it: inbox providers expect that of bulk mail.
