@@ -22,6 +22,7 @@
         </include>
     </source>
     <php>
+        <env name="SHOP_STARTER_CATEGORIES" value="false"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

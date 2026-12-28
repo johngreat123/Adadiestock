@@ -2,6 +2,9 @@ import { api } from './api'
 
 /* ---------- Types (mirror the Laravel API Resources) ---------- */
 
+export interface StarterCategory { name: string; icon: string; colour: string }
+export interface StarterCategoryList { items: StarterCategory[]; shops: number; icons: string[] }
+
 export interface Category {
   id: number
   name: string
@@ -159,6 +162,8 @@ export const shop = {
   updateCategory: (id: number, body: Partial<Category>) => api.patch<Category>(`/categories/${id}`, body),
   deleteCategory: (id: number) => api.delete<null>(`/categories/${id}`),
   reorderCategories: (ids: number[]) => api.put<Category[]>('/categories/reorder', { ids }),
+  /** Ready-made categories from the developer that this shop does not have yet. */
+  categorySuggestions: () => api.get<StarterCategory[]>('/categories/suggestions'),
 
   products: async (params: { q?: string; category_id?: number | null; status?: string; stock?: string; per_page?: number } = {}): Promise<Paged<Product[]>> => {
     const { data, meta } = await api.list<Product[]>(`/products${qs(params)}`)
@@ -373,6 +378,9 @@ export const system = {
   resetMail: () => api.delete<MailSettings>('/system/mail'),
   /** Clear one entry of the email log, or all of it (no id). */
   clearMailLog: (id?: number) => api.delete<MailSettings>(id ? `/system/mail/log/${id}` : '/system/mail/log'),
+  starterCategories: () => api.get<StarterCategoryList>('/system/categories'),
+  saveStarterCategories: (items: StarterCategory[]) => api.put<StarterCategoryList>('/system/categories', { items }),
+  pushCategory: (item: { name: string; icon?: string; colour?: string }) => api.post<StarterCategoryList & { added_to: number }>('/system/categories/push', item),
   news: (subject: string, body: string) => api.post<{ emails: number }>('/system/news', { subject, body }),
   emails: (body: { audience: 'all' | 'chosen'; user_ids?: number[]; subject: string; body: string; in_app: boolean }) =>
     api.post<{ emailed: number; in_app: number; unconfirmed: number; unconfirmed_names: string[]; opted_out: number; missing: number }>('/system/emails', body),

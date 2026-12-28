@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { BottomSheet } from '../../components/BottomSheet'
 import { AccessCard } from '../../components/AccessCard'
 import { LayoutCard } from '../../components/LayoutCard'
-import { AppUpdatesCard, DevicesCard, BackupList, DangerZoneCard, EmailPeopleCard, EmailSettingsCard, MessageSheet, ShopOverviewCard, ShopsCard, type MessageTarget } from '../../components/DeveloperTools'
+import { AppUpdatesCard, DevicesCard, BackupList, DangerZoneCard, EmailPeopleCard, EmailSettingsCard, MessageSheet, StarterCategoriesCard, ShopOverviewCard, ShopsCard, type MessageTarget } from '../../components/DeveloperTools'
 import { ConfirmSheet } from '../../components/ConfirmSheet'
 import { Field } from '../../components/Field'
 import { TopBar } from '../../components/TopBar'
@@ -32,7 +32,7 @@ const ACTION_TEXT: Record<Pending['kind'], { title: string; label: string; body:
  * activity log, stock), backups, and the go-live checklist.
  */
 const JUMPS: [string, string][] = [
-  ['users', 'Users'], ['email', 'Email'], ['access', 'Access'], ['look', 'Look'], ['devices', 'Devices'], ['updates', 'App updates'], ['send', 'Email people'], ['backups', 'Backups'], ['danger', 'Clear data'],
+  ['users', 'Users'], ['categories', 'Categories'], ['email', 'Email'], ['access', 'Access'], ['look', 'Look'], ['devices', 'Devices'], ['updates', 'App updates'], ['send', 'Email people'], ['backups', 'Backups'], ['danger', 'Clear data'],
 ]
 
 export default function Support() {
@@ -163,6 +163,7 @@ export default function Support() {
 
             <ShopOverviewCard />
             <div id="shops" className="scroll-mt-32"><ShopsCard /></div>
+            <div id="categories" className="scroll-mt-32"><StarterCategoriesCard /></div>
             <div id="access" className="scroll-mt-32"><AccessCard /></div>
             <div id="look" className="scroll-mt-32"><LayoutCard /></div>
             <div id="email" className="scroll-mt-32"><EmailSettingsCard /></div>

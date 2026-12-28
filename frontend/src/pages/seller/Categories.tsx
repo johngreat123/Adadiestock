@@ -6,9 +6,9 @@ import { TopBar } from '../../components/TopBar'
 import { EmptyState, ErrorCard, Skeleton, TONE, tone } from '../../components/ui'
 import { useApi } from '../../hooks/useApi'
 import { ApiError } from '../../services/api'
-import { shop, type Category } from '../../services/shop'
+import { shop, type Category, type StarterCategory } from '../../services/shop'
 
-const ICONS = ['🧴', '🧼', '🫧', '🥫', '🛒', '🍫', '🧃', '💄', '🧽', '👶', '💊', '🪥']
+export const ICONS = ['🧃', '🥤', '🍶', '🧊', '🥫', '🍞', '🍫', '🛒', '🧴', '🧼', '🫧', '💄', '🧽', '👶', '💊', '🪥', '👗', '👟', '📱', '🔌', '🏠', '✏️', '🎁', '📦']
 
 /**
  * Categories: icon, colour, product count; move up/down to reorder; tap to
@@ -18,6 +18,15 @@ export default function Categories() {
   const { data, error, loading, reload } = useApi(() => shop.categories(), [])
   const [editing, setEditing] = useState<Category | 'new' | null>(null)
   const [moveError, setMoveError] = useState<string | null>(null)
+  const suggestions = useApi(() => shop.categorySuggestions(), [])
+  const [adding, setAdding] = useState<string | null>(null)
+
+  async function addSuggested(c: StarterCategory) {
+    setAdding(c.name); setMoveError(null)
+    try { await shop.createCategory({ name: c.name, icon: c.icon, colour: c.colour as Category['colour'], is_active: true }); await Promise.all([reload(), suggestions.reload()]) }
+    catch (e) { setMoveError(e instanceof ApiError ? e.message : 'Could not add it.') }
+    finally { setAdding(null) }
+  }
 
   async function move(index: number, by: -1 | 1) {
     if (!data) return
@@ -42,6 +51,20 @@ export default function Categories() {
         {error && <ErrorCard message={error.message} onRetry={() => void reload()} />}
         {moveError && <p role="alert" className="mb-3 rounded-[18px] bg-danger-soft px-4 py-3 text-[14px] text-danger">{moveError}</p>}
         {loading && !data && <Skeleton className="h-72" />}
+        {suggestions.data && suggestions.data.length > 0 && (
+          <section aria-label="Suggested categories" className="mb-4 rounded-[22px] bg-cream-deep p-3">
+            <p className="text-[14px] font-semibold">Suggested</p>
+            <p className="text-[12.5px] text-muted">Tap one to add it. Or tap + to make your own.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {suggestions.data.map((c) => (
+                <button key={c.name} type="button" disabled={adding !== null} onClick={() => void addSuggested(c)}
+                  className="flex h-10 items-center gap-1.5 rounded-full bg-card px-3.5 text-[14px] font-medium shadow-soft disabled:opacity-60">
+                  <span aria-hidden>{c.icon}</span>{c.name}{adding === c.name ? '…' : <Plus className="size-4 text-muted" />}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         {data && data.length === 0 && <EmptyState emoji="🗂️" title="No categories yet">Add categories to group your products.</EmptyState>}
         {data && data.length > 0 && (
           <ul className="flex flex-col gap-2.5">
@@ -72,7 +95,7 @@ export default function Categories() {
       </button>
 
       {editing && (
-        <CategorySheet category={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload() }} />
+        <CategorySheet category={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload(); void suggestions.reload() }} />
       )}
     </>
   )

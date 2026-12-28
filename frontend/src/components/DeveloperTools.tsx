@@ -7,7 +7,7 @@ import { Field } from './Field'
 import { useApi } from '../hooks/useApi'
 import { money, shortDate, time } from '../lib/format'
 import { ApiError } from '../services/api'
-import { system, type DangerAction, type MailCheck, type MailSettings, type MailSettingsInput, type RelayInput, type ReleaseInfo, type DeviceSummary } from '../services/shop'
+import { system, type DangerAction, type MailCheck, type MailSettings, type MailSettingsInput, type RelayInput, type StarterCategoryList, type ReleaseInfo, type DeviceSummary } from '../services/shop'
 import { CURRENT, versionLabel } from '../lib/version'
 import { useAuthStore } from '../store/useAuthStore'
 
@@ -397,6 +397,82 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
   )
 }
 export { Toggle }
+
+/* ---------------------- Categories for every shop ---------------------- */
+
+/**
+ * The developer's ready-made categories: every new shop starts with them,
+ * and shop owners see the missing ones as one-tap suggestions. "Add to every
+ * shop" puts one into every shop now (shops that already have that name keep
+ * theirs). A shop's own categories are never renamed or removed from here.
+ */
+export function StarterCategoriesCard() {
+  const { data, setData } = useApi(() => system.starterCategories(), [])
+  const [name, setName] = useState('')
+  const [icon, setIcon] = useState('📦')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  if (!data) return null
+
+  async function run(key: string, fn: () => Promise<StarterCategoryList & { added_to?: number }>, ok: (r: StarterCategoryList & { added_to?: number }) => string) {
+    setBusy(key); setNote(null)
+    try { const r = await fn(); setData(r); setNote({ ok: true, text: ok(r) }) } catch (e) { setNote({ ok: false, text: msg(e) }) } finally { setBusy(null) }
+  }
+  const items = data.items
+  const clean = name.trim().replace(/\s+/g, ' ')
+  const exists = items.some((c) => c.name.toLowerCase() === clean.toLowerCase())
+
+  const addToList = () => run('add', () => system.saveStarterCategories([...items, { name: clean, icon, colour: 'sand' }]), () => `${clean} added: new shops start with it.`)
+    .then(() => { setName(''); setIcon('📦') })
+  const pushAll = async (c: { name: string; icon: string; colour?: string }) => {
+    if (!await ask.confirm({ title: `Add ${c.name} to every shop?`, body: `Every shop that does not have a category called “${c.name}” gets it now (${data.shops} shop${data.shops === 1 ? '' : 's'}). Shops that already have it keep theirs.`, confirmLabel: 'Yes, add' })) return
+    await run('push-' + c.name, () => system.pushCategory(c), (r) => `${c.name} was added to ${r.added_to ?? 0} shop${r.added_to === 1 ? '' : 's'}.`)
+    if (c.name === clean) { setName(''); setIcon('📦') }
+  }
+  const remove = async (c: { name: string }) => {
+    if (!await ask.confirm({ title: `Take ${c.name} off the list?`, body: 'New shops will not start with it. Shops that already have it keep it.', confirmLabel: 'Yes, take off' })) return
+    await run('del-' + c.name, () => system.saveStarterCategories(items.filter((x) => x.name !== c.name)), () => `${c.name} taken off the list.`)
+  }
+
+  return (
+    <Card title="Categories for every shop" icon={<Store className="size-5" />} note="New shops start with these. Owners see the ones they miss as suggestions and can add their own.">
+      <ul className="flex flex-col gap-1.5">
+        {items.map((c) => (
+          <li key={c.name} className="flex items-center gap-2 rounded-2xl bg-cream-deep p-2">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-card text-xl" aria-hidden>{c.icon}</span>
+            <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{c.name}</span>
+            <button type="button" disabled={busy !== null} onClick={() => void pushAll(c)}
+              className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-card px-2.5 text-[12px] font-medium disabled:opacity-60">
+              {busy === 'push-' + c.name ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />} Every shop
+            </button>
+            <button type="button" disabled={busy !== null} aria-label={`Take ${c.name} off the list`} onClick={() => void remove(c)}
+              className="grid size-8 shrink-0 place-items-center rounded-full text-muted disabled:opacity-60"><X className="size-4" /></button>
+          </li>
+        ))}
+        {items.length === 0 && <li className="text-[13px] text-muted">No ready-made categories: new shops start empty.</li>}
+      </ul>
+      <div className="mt-3 rounded-2xl bg-cream-deep p-3">
+        <p className="text-[13px] font-semibold">New category</p>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="e.g. Sobolo & juices" aria-label="New category name"
+          className="mt-2 h-11 w-full rounded-full bg-card px-4 outline-none focus:ring-2 focus:ring-ink" />
+        <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Icon">
+          {data.icons.map((i) => (
+            <button key={i} type="button" role="radio" aria-checked={icon === i} aria-label={`Icon ${i}`} onClick={() => setIcon(i)}
+              className={`grid size-9 place-items-center rounded-full text-lg ${icon === i ? 'bg-inverse' : 'bg-card'}`}>{i}</button>
+          ))}
+        </div>
+        {exists && clean && <p className="mt-2 text-[12.5px] text-muted">{clean} is already on the list.</p>}
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button type="button" disabled={busy !== null || clean.length < 2 || exists} onClick={() => void addToList()}
+            className="h-11 rounded-full bg-card text-[13.5px] font-medium disabled:opacity-50">New shops only</button>
+          <button type="button" disabled={busy !== null || clean.length < 2} onClick={() => void pushAll({ name: clean, icon })}
+            className="h-11 rounded-full bg-inverse text-[13.5px] font-medium text-white disabled:opacity-50">Add to every shop</button>
+        </div>
+      </div>
+      {note && <p role="status" className={`mt-3 rounded-2xl px-3 py-2 text-[13.5px] ${note.ok ? 'bg-leaf text-leaf-ink' : 'bg-danger-soft text-danger'}`}>{note.text}</p>}
+    </Card>
+  )
+}
 
 /* ---------------------------- Email people ---------------------------- */
 

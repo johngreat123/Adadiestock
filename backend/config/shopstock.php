@@ -65,6 +65,12 @@ return [
         'max_per_send' => (int) env('MAIL_MAX_PER_SEND', 300),
     ],
 
+    // A new shop starts with the developer's ready-made categories (Developer
+    // tools → Categories for every shop).
+    'shops' => [
+        'starter_categories' => (bool) env('SHOP_STARTER_CATEGORIES', true),
+    ],
+
     // Everyone who signs up can sign in at once; at most this many sign-ups an hour.
     'signup' => [
         'max_per_hour' => (int) env('SIGNUP_MAX_PER_HOUR', 30),

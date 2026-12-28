@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\StarterCategories;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -21,6 +22,16 @@ use Illuminate\Support\Carbon;
 class Shop extends Model
 {
     protected $fillable = ['name', 'owner_id'];
+
+    protected static function booted(): void
+    {
+        // Every new shop starts with the developer's ready-made categories.
+        static::created(function (self $shop) {
+            if (config('shopstock.shops.starter_categories', true)) {
+                StarterCategories::addTo($shop);
+            }
+        });
+    }
 
     protected function casts(): array
     {

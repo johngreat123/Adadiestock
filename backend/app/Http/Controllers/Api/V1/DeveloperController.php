@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Categories\CategoryRequest;
 use App\Models\AppNotification;
 use App\Models\MailLog;
 use App\Models\Product;
@@ -19,12 +20,14 @@ use App\Services\StockAdjustmentService;
 use App\Support\ApiResponse;
 use App\Support\MailSettings;
 use App\Support\Release;
+use App\Support\StarterCategories;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
@@ -254,6 +257,61 @@ class DeveloperController extends Controller
             'missing' => $missing,
         ]);
     }
+
+    /* ---------------------- Categories for every shop ---------------------- */
+
+    /** The ready-made categories every new shop starts with. */
+    public function starterCategories(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        return ApiResponse::ok(['items' => StarterCategories::all(), 'shops' => Shop::query()->count(), 'icons' => self::CATEGORY_ICONS]);
+    }
+
+    public function updateStarterCategories(Request $request, ActivityLogger $logger): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+        $data = $request->validate([
+            'items' => ['present', 'array', 'max:60'],
+            'items.*.name' => ['required', 'string', 'min:2', 'max:80'],
+            'items.*.icon' => ['nullable', 'string', 'max:16'],
+            'items.*.colour' => ['nullable', Rule::in(CategoryRequest::COLOURS)],
+        ]);
+        StarterCategories::save($data['items'], $request->user()->id);
+        $logger->log('system.starter_categories_changed', null, new: ['names' => array_column(StarterCategories::all(), 'name')], actor: $request->user());
+
+        return $this->starterCategories($request);
+    }
+
+    /**
+     * Add one category to every shop that does not have it yet (by name),
+     * and to the list for new shops. Nothing a shop already has changes.
+     */
+    public function pushCategory(Request $request, ActivityLogger $logger): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:80'],
+            'icon' => ['nullable', 'string', 'max:16'],
+            'colour' => ['nullable', Rule::in(CategoryRequest::COLOURS)],
+        ]);
+        $item = ['name' => preg_replace('/\s+/', ' ', trim($data['name'])) ?? $data['name'], 'icon' => $data['icon'] ?? '📦', 'colour' => $data['colour'] ?? 'sand'];
+        $list = StarterCategories::all();
+        if (! in_array(mb_strtolower($item['name']), array_map(fn ($c) => mb_strtolower($c['name']), $list), true)) {
+            $list[] = $item;
+            StarterCategories::save($list, $request->user()->id);
+        }
+        $shops = 0;
+        Shop::query()->orderBy('id')->each(function (Shop $shop) use ($item, &$shops) {
+            $shops += StarterCategories::addTo($shop, [$item]);
+        });
+        $logger->log('system.category_pushed', null, new: ['name' => $item['name'], 'shops' => $shops], actor: $request->user());
+
+        return ApiResponse::ok(['added_to' => $shops] + $this->starterCategories($request)->getData(true)['data']);
+    }
+
+    /** Icons offered for categories (same as the shop's own category screen). */
+    public const CATEGORY_ICONS = ['🧃', '🥤', '🍶', '🧊', '🥫', '🍞', '🍫', '🛒', '🧴', '🧼', '🫧', '💄', '🧽', '👶', '💊', '🪥', '👗', '👟', '📱', '🔌', '🏠', '✏️', '🎁', '📦'];
 
     /* --------------------------- App updates --------------------------- */
 

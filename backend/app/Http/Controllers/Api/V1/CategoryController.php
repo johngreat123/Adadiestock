@@ -10,6 +10,7 @@ use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use App\Services\CategoryService;
 use App\Support\ApiResponse;
+use App\Support\StarterCategories;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -34,6 +35,14 @@ class CategoryController extends Controller
             ->get();
 
         return ApiResponse::ok(CategoryResource::collection($categories));
+    }
+
+    /** Ready-made categories (from the developer) this shop does not have yet. */
+    public function suggestions(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can(Permission::CategoriesManage->value), 403);
+
+        return ApiResponse::ok(StarterCategories::missingHere());
     }
 
     public function show(Request $request, Category $category): JsonResponse

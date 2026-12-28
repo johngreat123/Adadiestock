@@ -122,6 +122,9 @@ Route::middleware(['auth:sanctum', 'app.token', 'shop.open', 'shop.use', 'passwo
     Route::delete('system/mail/log/{id}', [DeveloperController::class, 'clearMailLog'])->whereNumber('id')->middleware('throttle:60,10')->name('system.mail.log.delete');
     Route::post('system/mail/test', [DeveloperController::class, 'testMail'])->middleware('throttle:5,1')->name('system.mail.test');
     Route::post('system/news', [DeveloperController::class, 'news'])->middleware('throttle:5,10')->name('system.news');
+    Route::get('system/categories', [DeveloperController::class, 'starterCategories'])->name('system.categories');
+    Route::put('system/categories', [DeveloperController::class, 'updateStarterCategories'])->middleware('throttle:30,10')->name('system.categories.update');
+    Route::post('system/categories/push', [DeveloperController::class, 'pushCategory'])->middleware('throttle:20,10')->name('system.categories.push');
     Route::post('system/emails', [DeveloperController::class, 'email'])->middleware('throttle:10,10')->name('system.emails');
     Route::get('system/backups/{name}', [DeveloperController::class, 'downloadBackup'])->middleware('throttle:10,1')->name('system.backups.download');
     Route::get('system/release', [DeveloperController::class, 'release'])->name('system.release');
@@ -132,6 +135,7 @@ Route::middleware(['auth:sanctum', 'app.token', 'shop.open', 'shop.use', 'passwo
 
     // Categories.
     Route::put('categories/reorder', [CategoryController::class, 'reorder'])->name('categories.reorder');
+    Route::get('categories/suggestions', [CategoryController::class, 'suggestions'])->name('categories.suggestions');
     Route::apiResource('categories', CategoryController::class)->whereNumber('category');
 
     // Settings (owner).
