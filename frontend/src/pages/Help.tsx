@@ -127,6 +127,8 @@ const TOPICS: Topic[] = [
       'Sold in boxes? Enter pieces in one box (a box of 12 → 12) and the box price.',
       'Pick a category, or tap + New category to make one on the spot.',
       'A photo is optional. You can add it later.',
+      'One drink in several sizes (Sobolo small and large)? Tap Sizes → on the new-product screen: type the name once, then each size with its price and how many you have.',
+      'Already have the product? Open it → Add another size. When you sell, the sizes show on one card: tap it and choose the size.',
     ],
     shots: [{ src: img('20-new-product'), caption: 'New product' }, { src: img('21-new-category'), caption: 'New category' }],
     open: { to: '/products', label: 'Open Products', permission: 'products.manage' },

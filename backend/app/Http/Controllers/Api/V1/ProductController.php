@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Products\ProductRequest;
+use App\Http\Requests\Products\ProductSizesRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use App\Models\ProductImage;
@@ -13,6 +14,7 @@ use App\Services\ProductService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class ProductController extends Controller
@@ -96,6 +98,26 @@ class ProductController extends Controller
         $product = $this->products->create($request->user(), $request->productData(), $request->boolean('confirm_duplicate'), $request->openingStock());
 
         return ApiResponse::ok(new ProductResource($product->load(['category', 'images'])), status: 201);
+    }
+
+    /**
+     * One product in several sizes: each size becomes its own product (own
+     * price, stock, barcode), with the stock in hand as opening stock. All
+     * or nothing: if one size cannot be saved, none is.
+     */
+    public function storeSizes(ProductSizesRequest $request): JsonResponse
+    {
+        $d = $request->validated();
+        $base = ['name' => $d['name'], 'brand' => $d['brand'] ?? null, 'category_id' => $d['category_id'], 'unit' => $d['unit'] ?? 'piece',
+            'reorder_level' => $d['reorder_level'] ?? 0, 'is_active' => true];
+        $created = DB::transaction(fn () => array_map(fn (array $s) => $this->products->create(
+            $request->user(),
+            $base + ['size' => $s['size'], 'selling_price' => $s['selling_price'], 'cost_price' => $s['cost_price'] ?? null],
+            $request->boolean('confirm_duplicate'),
+            (int) ($s['opening_stock'] ?? 0),
+        ), $d['sizes']));
+
+        return ApiResponse::ok(ProductResource::collection(collect($created)->map(fn (Product $p) => $p->load(['category', 'images']))), status: 201);
     }
 
     public function update(ProductRequest $request, Product $product): JsonResponse

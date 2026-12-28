@@ -3,7 +3,7 @@ import { ask } from '../../components/AskDialog'
 import { CategorySheet } from './Categories'
 import { Barcode, Camera, ChevronDown, ImagePlus, Lock, Loader2, Package, Tag, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BoxQty } from '../../components/BoxQty'
 import { ConfirmSheet } from '../../components/ConfirmSheet'
 import { Field } from '../../components/Field'
@@ -88,10 +88,11 @@ export default function ProductForm() {
     }))
   }, [original.data])
 
+  const askedCategory = useSearchParams()[0].get('category')
   useEffect(() => {
     setForm((f) => ({
       ...f,
-      category_id: f.category_id || String(categories.data?.find((c) => c.is_active)?.id ?? ''),
+      category_id: f.category_id || (askedCategory && categories.data?.some((c) => String(c.id) === askedCategory) ? askedCategory : '') || String(categories.data?.find((c) => c.is_active)?.id ?? ''),
     }))
   }, [categories.data])
 
@@ -187,6 +188,12 @@ export default function ProductForm() {
         </div>
         {err('image') && <p className="ml-5 text-[13px] text-danger">{err('image')}</p>}
 
+        {!id && !original.data && (
+          <Link to={`/products/new-sizes${askedCategory ? `?category=${askedCategory}` : ''}`} className="flex items-center justify-between gap-3 rounded-[20px] bg-sun px-4 py-3 text-[14px]">
+            <span><b>Sold in more than one size?</b> Like Sobolo small and large: add all the sizes in one go.</span>
+            <span className="shrink-0 font-semibold">Sizes →</span>
+          </Link>
+        )}
         <Field label="Product name" value={form.name} onChange={(e) => set('name', e.target.value)} error={err('name')} placeholder="e.g. Irish Spring Original" />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Brand" value={form.brand} onChange={(e) => set('brand', e.target.value)} error={err('brand')} placeholder="Irish Spring" />

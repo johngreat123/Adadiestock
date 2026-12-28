@@ -41,6 +41,35 @@ function giveStock(Product $product, int $qty): void
 
 // --- Create ---
 
+it('adds one product in several sizes at once, each with its price and the stock in hand', function () {
+    actingAsRole(Role::Seller);
+    $drinks = Category::factory()->create(['name' => 'Drinks']);
+    $r = $this->postJson('/api/v1/products/sizes', ['name' => ' Sobolo ', 'category_id' => $drinks->id, 'unit' => 'bottle', 'sizes' => [
+        ['size' => 'Large', 'selling_price' => '3.00', 'opening_stock' => 40],
+        ['size' => 'Small', 'selling_price' => '1.00', 'opening_stock' => 50, 'cost_price' => '0.60'],
+        ['size' => 'Medium', 'selling_price' => '2.00'],
+    ]])->assertCreated()->assertJsonCount(3, 'data');
+
+    $made = Product::query()->where('name', 'Sobolo')->get()->keyBy('size');
+    expect($made)->toHaveCount(3)
+        ->and($made['Large']->stock_on_hand)->toBe(40)->and((string) $made['Large']->selling_price)->toBe('3.00')
+        ->and($made['Small']->stock_on_hand)->toBe(50)->and((string) $made['Small']->cost_price)->toBe('0.60')
+        ->and($made['Medium']->stock_on_hand)->toBe(0)
+        ->and($made->pluck('unit')->unique()->all())->toBe(['bottle'])
+        ->and($r->json('data.0.size'))->toBe('Large');
+
+    // All or nothing: one size already there, so none of these is saved.
+    expectApiError($this->postJson('/api/v1/products/sizes', ['name' => 'Sobolo', 'category_id' => $drinks->id, 'sizes' => [
+        ['size' => '1 L', 'selling_price' => '6.00', 'opening_stock' => 5], ['size' => 'large', 'selling_price' => '3.50'],
+    ]]), 422, 'POSSIBLE_DUPLICATE');
+    expect(Product::query()->where('name', 'Sobolo')->count())->toBe(3);
+
+    // The same size twice in one go.
+    $this->postJson('/api/v1/products/sizes', ['name' => 'Juice', 'category_id' => $drinks->id, 'sizes' => [
+        ['size' => 'Big', 'selling_price' => '5'], ['size' => 'big', 'selling_price' => '6'],
+    ]])->assertStatus(422)->assertJsonValidationErrors('sizes.1.size');
+});
+
 it('sells one drink in two sizes, each with its own price, and by the sachet or cup', function () {
     actingAsRole(Role::Seller);
     $small = $this->postJson('/api/v1/products', productPayload(['name' => 'Sobolo', 'brand' => null, 'size' => 'Small', 'unit' => 'bottle', 'selling_price' => '5.00']))->assertCreated();

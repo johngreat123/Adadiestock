@@ -15,6 +15,7 @@ import LeaseNew from '../pages/seller/LeaseNew'
 import ActivityLog from '../pages/seller/ActivityLog'
 import Adjustments from '../pages/seller/Adjustments'
 import Categories from '../pages/seller/Categories'
+import ProductSizes from '../pages/seller/ProductSizes'
 import Dashboard from '../pages/seller/Dashboard'
 import Items from '../pages/seller/Items'
 import ProductDetail from '../pages/seller/ProductDetail'
@@ -117,6 +118,7 @@ function SellerRoutes() {
       <Route path="credit-sales/new" element={<Can permission="sales.create"><LeaseNew /></Can>} />
       <Route path="receive/new" element={<Can permission="goods.receive"><ReceiveNew /></Can>} />
       <Route path="products/new" element={<Can permission="products.manage"><ProductForm /></Can>} />
+      <Route path="products/new-sizes" element={<Can permission="products.manage"><ProductSizes /></Can>} />
       <Route path="products/import" element={<Can permission="products.manage"><ProductImport /></Can>} />
       <Route path="stock-count" element={<Can permission="stock.adjust"><StockCount /></Can>} />
       <Route path="products/:id/edit" element={<Can permission="products.manage"><ProductForm /></Can>} />

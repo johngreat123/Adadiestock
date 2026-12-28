@@ -147,6 +147,7 @@ Route::middleware(['auth:sanctum', 'app.token', 'shop.open', 'shop.use', 'passwo
     Route::get('products/import/template', [ProductImportController::class, 'template'])->name('products.import.template');
     Route::post('products/import/preview', [ProductImportController::class, 'preview'])->middleware('throttle:20,1')->name('products.import.preview');
     Route::post('products/import/confirm', [ProductImportController::class, 'confirm'])->name('products.import.confirm');
+    Route::post('products/sizes', [ProductController::class, 'storeSizes'])->middleware('throttle:30,1')->name('products.sizes');
     Route::apiResource('products', ProductController::class)->whereNumber('product');
     Route::post('products/{product}/archive', [ProductController::class, 'archive'])->whereNumber('product')->name('products.archive');
     Route::post('products/{product}/restore', [ProductController::class, 'restore'])->whereNumber('product')->name('products.restore');

@@ -172,6 +172,9 @@ export const shop = {
   product: (id: number) => api.get<Product>(`/products/${id}`),
   lookup: (code: string) => api.get<Product>(`/products/lookup${qs({ code })}`),
   createProduct: (body: ProductInput) => api.post<Product>('/products', body),
+  /** One product in several sizes at once (each size its own product). */
+  createSizes: (body: { name: string; category_id: number; unit: Unit; brand?: string | null; sizes: { size: string; selling_price: string; opening_stock?: number; cost_price?: string }[]; confirm_duplicate?: boolean }) =>
+    api.post<Product[]>('/products/sizes', body),
   updateProduct: (id: number, body: ProductInput) => api.patch<Product>(`/products/${id}`, body),
   archiveProduct: (id: number) => api.post<Product>(`/products/${id}/archive`),
   restoreProduct: (id: number) => api.post<Product>(`/products/${id}/restore`),
