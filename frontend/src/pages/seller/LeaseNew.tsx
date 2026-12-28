@@ -1,4 +1,5 @@
 import { Building2, Phone } from 'lucide-react'
+import { phoneHint, typePhone } from '../../lib/phone'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ConfirmSheet } from '../../components/ConfirmSheet'
@@ -82,7 +83,7 @@ export default function LeaseNew() {
         </section>
 
         <Field label="Customer or company" icon={Building2} value={name} onChange={(e) => setName(e.target.value)} placeholder="Accra Mall" error={err('customer_name')} />
-        <Field label="Phone (optional)" icon={Phone} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="024 123 4567" />
+        <Field label="Phone (optional)" icon={Phone} type="tel" value={phone} onChange={(e) => setPhone(typePhone(e.target.value))} inputMode="tel" placeholder="024 123 4567" error={err('customer_phone') ?? phoneHint(phone) ?? undefined} />
 
         <MoneyInput label="Paid now (first payment)" value={deposit} onChange={setDeposit} max={total} error={err('deposit')}
           hint="Leave empty if nothing is paid today." />

@@ -1,4 +1,5 @@
 import { clearInvite, savedInvite } from './Join'
+import { ghanaPhone, PHONE_MESSAGE, phoneHint, typePhone } from '../../lib/phone'
 import { ArrowLeft, ArrowRight, CircleCheck, CircleX, Eye, EyeOff, Loader2, Lock, Mail, Phone, ShieldAlert, Store, User } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -54,7 +55,7 @@ export default function Register() {
     const e: Partial<Record<keyof RegisterInput, string>> = {}
     if (k === 'shop' && form.shop.trim().length < 2) e.shop = 'Enter the shop name.'
     if (k === 'you' && form.name.trim().length < 2) e.name = 'Enter your name.'
-    if (k === 'you' && (form.phone ?? '').replace(/\D/g, '').length < 9) e.phone = 'Enter your phone number, e.g. 024 123 4567.'
+    if (k === 'you' && !ghanaPhone(form.phone)) e.phone = PHONE_MESSAGE
     if (k === 'login' && !/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = 'Enter a valid email address.'
     if (k === 'password') {
       if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/.test(form.password)) e.password = 'At least 8 characters, with a capital letter, a small letter and a number.'
@@ -176,7 +177,7 @@ export default function Register() {
             {key === 'you' && (
               <>
                 <Field label="Your name" hideLabel icon={User} placeholder="Your full name" autoComplete="name" autoFocus value={form.name} onChange={(e) => set('name', e.target.value)} error={err('name')} />
-                <Field label="Phone" hideLabel icon={Phone} type="tel" inputMode="tel" autoComplete="tel" placeholder="Phone number, e.g. 024 123 4567" value={form.phone} onChange={(e) => set('phone', e.target.value)} error={err('phone')} />
+                <Field label="Phone" hideLabel icon={Phone} type="tel" inputMode="tel" autoComplete="tel" placeholder="Phone number, e.g. 024 123 4567" value={form.phone} onChange={(e) => set('phone', typePhone(e.target.value))} error={err('phone') ?? phoneHint(form.phone) ?? undefined} />
               </>
             )}
             {key === 'login' && (

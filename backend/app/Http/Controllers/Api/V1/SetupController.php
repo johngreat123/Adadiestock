@@ -64,7 +64,7 @@ class SetupController extends Controller
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['required', 'string', 'max:20', function ($attr, $value, $fail) {
                 if (! Phone::isValid($value)) {
-                    $fail('Enter a valid phone number, e.g. 024 123 4567.');
+                    $fail(Phone::MESSAGE);
                 }
             }],
             'password' => ['required', 'string', 'max:255', 'confirmed', Password::defaults()],

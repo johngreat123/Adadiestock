@@ -1,4 +1,5 @@
 import { useNotifications } from '../../store/useNotifications'
+import { phoneHint, typePhone } from '../../lib/phone'
 import { CircleCheck, CircleX, Copy, MessageSquareText, DatabaseBackup, DatabaseZap, KeyRound, LockOpen, Mail, Phone, ShieldAlert, ShieldCheck, Trash2, User, UserCheck, UserPlus, UserX } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BottomSheet } from '../../components/BottomSheet'
@@ -327,7 +328,7 @@ function AddUserSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (nam
         <Field label="Name" hideLabel icon={User} placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={error?.field('name')} />
         <Field label="Email" hideLabel icon={Mail} type="email" inputMode="email" autoCapitalize="none" placeholder="Email (their login)" value={form.email}
           onChange={(e) => setForm({ ...form, email: e.target.value })} error={error?.field('email')} />
-        <Field label="Phone" hideLabel icon={Phone} type="tel" inputMode="tel" placeholder="Phone (optional)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} error={error?.field('phone')} />
+        <Field label="Phone" hideLabel icon={Phone} type="tel" inputMode="tel" placeholder="Phone (optional), e.g. 024 123 4567" value={form.phone} onChange={(e) => setForm({ ...form, phone: typePhone(e.target.value) })} error={error?.field('phone') ?? phoneHint(form.phone) ?? undefined} />
         <p className="ml-4 text-[13px] text-muted">You get a temporary password to give them. They choose their own at first sign-in.</p>
         <button type="submit" disabled={busy} className="mt-2 h-14 rounded-full bg-inverse text-[17px] font-medium text-white disabled:opacity-60">
           {busy ? 'Adding…' : 'Add user'}

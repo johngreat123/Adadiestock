@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Sales;
 
 use App\Enums\Permission;
+use App\Support\Phone;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -32,7 +33,7 @@ class StoreSaleRequest extends FormRequest
             'momo_ref' => ['nullable', 'string', 'max:50'],
             // Who bought (optional): for the customer's history.
             'customer_name' => ['nullable', 'string', 'max:120'],
-            'customer_phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+\s()-]{9,20}$/'],
+            'customer_phone' => ['nullable', 'string', 'max:20', Phone::rule()],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:10000'],
@@ -46,7 +47,6 @@ class StoreSaleRequest extends FormRequest
     {
         return [
             'items.required' => 'Add at least one item to the sale.',
-            'customer_phone.regex' => 'Enter a phone number like 024 411 1222.',
         ];
     }
 

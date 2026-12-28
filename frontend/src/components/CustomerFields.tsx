@@ -1,4 +1,5 @@
 import { ChevronDown, Phone, UserRound, X } from 'lucide-react'
+import { phoneHint, typePhone } from '../lib/phone'
 import { useEffect, useMemo, useState } from 'react'
 import { customers, type Customer } from '../services/shop'
 
@@ -53,10 +54,11 @@ export function CustomerFields({ value, onChange }: { value: CustomerValue; onCh
         </label>
         <label className="flex h-11 items-center gap-2 rounded-full bg-card px-4 focus-within:ring-2 focus-within:ring-ink">
           <Phone className="size-4 shrink-0 text-muted" aria-hidden />
-          <input value={value.phone} onChange={(e) => onChange({ ...value, phone: e.target.value })} maxLength={20} placeholder="Phone"
-            aria-label="Customer phone" inputMode="tel" autoComplete="off" className="min-w-0 flex-1 bg-transparent outline-none" />
+          <input value={value.phone} onChange={(e) => onChange({ ...value, phone: typePhone(e.target.value) })} maxLength={16} placeholder="Phone, e.g. 024 123 4567"
+            aria-label="Customer phone" type="tel" inputMode="tel" autoComplete="off" className="min-w-0 flex-1 bg-transparent outline-none" />
         </label>
       </div>
+      {phoneHint(value.phone) && <p className="mt-1 ml-4 text-[12.5px] text-danger" role="status">{phoneHint(value.phone)}</p>}
       {matches.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Earlier customers">
           {matches.map((c) => (

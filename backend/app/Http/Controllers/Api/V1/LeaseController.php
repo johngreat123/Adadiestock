@@ -10,6 +10,7 @@ use App\Models\LeasePayment;
 use App\Services\LeaseService;
 use App\Support\ApiResponse;
 use App\Support\CurrentShop;
+use App\Support\Phone;
 use App\Support\Pricing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -58,7 +59,7 @@ class LeaseController extends Controller
         abort_unless($request->user()->can(Permission::SalesCreate->value), 403);
         $data = $request->validate([
             'customer_name' => ['required', 'string', 'min:2', 'max:120'],
-            'customer_phone' => ['nullable', 'string', 'max:20'],
+            'customer_phone' => ['nullable', 'string', 'max:20', Phone::rule()],
             'note' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.product_id' => ['required', 'integer', CurrentShop::exists('products')],

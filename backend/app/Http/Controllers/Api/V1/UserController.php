@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\AccountService;
+use App\Services\MailCenter;
+use App\Services\Notifier;
 use App\Support\ApiResponse;
+use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -40,9 +43,9 @@ class UserController extends Controller
             'name' => ['required', 'string', 'min:2', 'max:100'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'phone' => ['nullable', 'string', 'max:20', function ($attr, $value, $fail) {
-                $phone = \App\Support\Phone::normalize($value);
+                $phone = Phone::normalize($value);
                 if ($phone === null) {
-                    $fail('Enter a valid phone number, e.g. 024 123 4567.');
+                    $fail(Phone::MESSAGE);
                 } elseif (User::query()->where('phone', $phone)->exists()) {
                     $fail('Another account already uses this phone number.');
                 }
@@ -63,7 +66,7 @@ class UserController extends Controller
         $before = clone $user;
         $this->accounts->remove($request->user(), $user);
         if ($before->isPending()) {
-            app(\App\Services\Notifier::class)->resolvePending($before, 'removed');
+            app(Notifier::class)->resolvePending($before, 'removed');
         }
 
         return ApiResponse::ok(null);
@@ -109,8 +112,8 @@ class UserController extends Controller
         $wasPending = $user->isPending();
         $this->accounts->setActive($request->user(), $user, true);
         if ($wasPending) {
-            app(\App\Services\MailCenter::class)->approved($user->fresh());
-            app(\App\Services\Notifier::class)->resolvePending($user);
+            app(MailCenter::class)->approved($user->fresh());
+            app(Notifier::class)->resolvePending($user);
         }
 
         return ApiResponse::ok(new UserResource($user->fresh()));
