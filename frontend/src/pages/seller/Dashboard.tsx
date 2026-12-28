@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { HighDemandCard, LastReceivedCard, SalesCard, StockStatusCard } from '../../components/DashboardCards'
 import { InstallCard } from '../../components/InstallCard'
 import { GetStartedCard } from '../../components/GetStartedCard'
+import { LocationAsk } from '../../components/LocationAsk'
 import { Logo } from '../../components/Logo'
 import { RefreshButton } from '../../components/RefreshButton'
 import { NotificationBell } from '../../components/Notifications'
@@ -47,6 +48,7 @@ export default function Dashboard() {
 
       <InstallCard />
       {data && <GetStartedCard products={data.stock.products} />}
+      {data && data.stock.products > 0 && <LocationAsk />}
       <div className="grid gap-3 sm:grid-cols-2 wide:grid-cols-3">
         {error && <ErrorCard message={error.message} onRetry={() => void reload()} />}
         {loading && !data && (
